@@ -8,7 +8,7 @@ Effect's Schema documentation states [The Rule of Schemas](https://effect.websit
 
 > As a general rule, schemas should be defined such that encode + decode return the original value.
 
-A schema whose encoder and decoder disagree still compiles, and its ordinary tests can pass; the disagreement shows up only when the encoded and decoded values fail to match. Because the rule is one sentence in Effect's documentation, it is easy to skip in practice. This repository makes it enforceable automatically: it discovers exported Effect schemas in a TypeScript project and generates the Vitest property tests that hold each schema to it.
+A schema whose encoder and decoder disagree still compiles, and its ordinary tests can pass; the disagreement shows up only when the original and round-tripped values fail to match, not when encoded and decoded values are compared to each other. Because the rule is one sentence in Effect's documentation, it is easy to skip in practice. This repository makes it enforceable automatically: it discovers exported Effect schemas in a TypeScript project and generates the Vitest property tests that hold each schema to it.
 
 ## Quick start
 

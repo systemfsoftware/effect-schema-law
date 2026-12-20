@@ -2,7 +2,7 @@
 
 Property-test codec laws for [Effect](https://effect.website) `Schema`.
 
-Effect's [**The Rule of Schemas**](https://effect.website/docs/v3/schema/introduction#the-rule-of-schemas) requires that encoding and then decoding a value return the original value. `ruleOfSchemas` and `recursionLaws` turn that rule into generated Vitest tests, drawing inputs through Effect's native `Arbitrary` runner:
+Effect's [**The Rule of Schemas**](https://effect.website/docs/v3/schema/introduction#the-rule-of-schemas) requires that encoding and then decoding a value return the original value. `ruleOfSchemas` turns that rule into generated Vitest codec tests. It draws inputs through Effect's native `Arbitrary` runner and registers the two checks below:
 
 - **Round-trip identity** — `decode(encode(x))` is equivalent to `x`.
 - **Encode stability** — re-encoding the decoded value is equivalent to the original encoded form.
