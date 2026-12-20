@@ -1,6 +1,6 @@
 # effect-schema-law
 
-A monorepo of four npm packages for Effect Schema users that turns **The Rule of Schemas** into generated Vitest property tests.
+A monorepo of five npm packages for Effect Schema users that turns **The Rule of Schemas** into generated Vitest property tests.
 
 ## Why this exists
 
@@ -69,12 +69,13 @@ Tests are ordinary Vitest tests; inputs are drawn through Effect's native `Arbit
 
 ## Packages
 
-| Package                                                                                                | What it does                                                                                |
-| ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
-| [`@systemfsoftware/effect-schema-law`](packages/effect-schema-law/README.md)                           | `ruleOfSchemas` and `recursionLaws`: schema codec laws and generation laws as Vitest tests. |
-| [`@systemfsoftware/effect-schema-vite`](packages/effect-schema-vite/README.md)                         | Vite plugin that discovers exported schemas and generates their law suite.                  |
-| [`@systemfsoftware/effect-schema-discovery`](packages/effect-schema-discovery/README.md)               | AST and type-checker discovery of exported Effect `Schema` declarations.                    |
-| [`@systemfsoftware/effect-schema-recursion-budget`](packages/effect-schema-recursion-budget/README.md) | `recursionBudget` annotation transform and runtime for recursive `Schema.suspend` unions.   |
+| Package                                                                                                | What it does                                                                                  |
+| ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
+| [`@systemfsoftware/effect-schema-law`](packages/effect-schema-law/README.md)                           | `ruleOfSchemas` and `recursionLaws`: schema codec laws and generation laws as Vitest tests.   |
+| [`@systemfsoftware/effect-schema-vite`](packages/effect-schema-vite/README.md)                         | Vite plugin that discovers exported schemas and generates their law suite.                    |
+| [`@systemfsoftware/effect-schema-discovery`](packages/effect-schema-discovery/README.md)               | AST and type-checker discovery of exported Effect `Schema` declarations.                      |
+| [`@systemfsoftware/effect-schema-recursion-budget`](packages/effect-schema-recursion-budget/README.md) | `recursionBudget` annotation transform and runtime for recursive `Schema.suspend` unions.     |
+| [`@systemfsoftware/oxlint-plugin-effect-schema`](packages/oxlint-plugin-effect-schema/README.md)       | Oxlint rules for Effect Schema declarations: tagged errors, schema file shape and generation. |
 
 ## Contributing
 
