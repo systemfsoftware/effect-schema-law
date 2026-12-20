@@ -173,6 +173,18 @@ catalogs:
     '@oxc-project/types':
       specifier: ^0.163.0
       version: 0.163.0
+    '@pnpm/logger':
+      specifier: ^1100.0.0
+      version: 1100.0.0
+    '@pnpm/workspace.projects-reader':
+      specifier: ^1101.1.9
+      version: 1101.1.9
+    '@pnpm/workspace.root-finder':
+      specifier: ^1100.1.8
+      version: 1100.1.8
+    '@pnpm/workspace.workspace-manifest-reader':
+      specifier: ^1100.3.4
+      version: 1100.3.4
     '@systemfsoftware/arethetypeswrong-cli':
       specifier: ^4.2.0
       version: 4.2.0
@@ -201,6 +213,9 @@ catalogs:
       specifier: ^5.1.2
       version: 5.1.2
   oxlint:
+    '@oxlint/plugins':
+      specifier: ~1.97.0
+      version: 1.97.0
     oxlint:
       specifier: ~1.97.0
       version: 1.97.0
@@ -460,6 +475,116 @@ importers:
       vite:
         specifier: ^8.4.4
         version: 8.4.4(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1)
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.4.4(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1))
+
+  packages/oxlint-import-origin:
+    dependencies:
+      '@oxlint/plugins':
+        specifier: catalog:oxlint
+        version: 1.97.0
+      '@pnpm/logger':
+        specifier: 'catalog:'
+        version: 1100.0.0
+      '@pnpm/workspace.projects-reader':
+        specifier: 'catalog:'
+        version: 1101.1.9(@pnpm/logger@1100.0.0)
+      '@pnpm/workspace.root-finder':
+        specifier: 'catalog:'
+        version: 1100.1.8
+      '@pnpm/workspace.workspace-manifest-reader':
+        specifier: 'catalog:'
+        version: 1100.3.4
+    devDependencies:
+      '@systemfsoftware/oxlint-config-rule-authoring':
+        specifier: ^3.0.6
+        version: 3.0.6(oxlint@1.97.0(oxlint-tsgolint@7.0.2009))(typescript@7.0.2)
+      '@systemfsoftware/tsconfig':
+        specifier: ^2.3.2
+        version: 2.3.2
+      '@systemfsoftware/tsdown-config':
+        specifier: ^0.2.4
+        version: 0.2.4(@microsoft/api-extractor@7.61.1(@types/node@26.6.12))(tsdown@0.23.10(typescript@7.0.2))
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.12
+      oxlint:
+        specifier: catalog:oxlint
+        version: 1.97.0(oxlint-tsgolint@7.0.2009)
+      rimraf:
+        specifier: 'catalog:'
+        version: 6.1.5
+      tsdown:
+        specifier: 'catalog:'
+        version: 0.23.10(typescript@7.0.2)
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+
+  packages/oxlint-plugin-effect-schema:
+    dependencies:
+      '@oxc-project/types':
+        specifier: 'catalog:'
+        version: 0.163.0
+      '@oxlint/plugins':
+        specifier: catalog:oxlint
+        version: 1.97.0
+      '@pnpm/logger':
+        specifier: 'catalog:'
+        version: 1100.0.0
+      '@pnpm/workspace.projects-reader':
+        specifier: 'catalog:'
+        version: 1101.1.9(@pnpm/logger@1100.0.0)
+      '@pnpm/workspace.root-finder':
+        specifier: 'catalog:'
+        version: 1100.1.8
+      '@pnpm/workspace.workspace-manifest-reader':
+        specifier: 'catalog:'
+        version: 1100.3.4
+    devDependencies:
+      '@microsoft/api-extractor':
+        specifier: 'catalog:'
+        version: 7.61.1(@types/node@26.6.12)
+      '@systemfsoftware/arethetypeswrong-cli':
+        specifier: 'catalog:'
+        version: 4.2.0
+      '@systemfsoftware/oxlint-config-rule-authoring':
+        specifier: ^3.0.6
+        version: 3.0.6(oxlint@1.97.0(oxlint-tsgolint@7.0.2009))(typescript@7.0.2)
+      '@systemfsoftware/oxlint-import-origin':
+        specifier: workspace:^
+        version: link:../oxlint-import-origin
+      '@systemfsoftware/tsconfig':
+        specifier: ^2.3.2
+        version: 2.3.2
+      '@systemfsoftware/tsdown-config':
+        specifier: ^0.2.4
+        version: 0.2.4(@microsoft/api-extractor@7.61.1(@types/node@26.6.12))(tsdown@0.23.10(typescript@7.0.2))
+      '@systemfsoftware/vitest-config':
+        specifier: ^0.2.4
+        version: 0.2.4(vite@8.4.4(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1))(vitest@5.1.2)
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.12
+      '@vitest/coverage-v8':
+        specifier: 'catalog:'
+        version: 5.1.2(vitest@5.1.2)
+      effect:
+        specifier: 'catalog:'
+        version: 4.2.1
+      oxlint:
+        specifier: catalog:oxlint
+        version: 1.97.0(oxlint-tsgolint@7.0.2009)
+      rimraf:
+        specifier: 'catalog:'
+        version: 6.1.5
+      tsdown:
+        specifier: 'catalog:'
+        version: 0.23.10(typescript@7.0.2)
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
       vitest:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.4.4(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1))
@@ -1060,6 +1185,10 @@ packages:
 
   '@oxlint/plugins@1.93.0':
     resolution: {integrity: sha512-bKWQI1g9jn8bWUZsvhbOLfgva576Fbp1KwoTNSUCMdT9tlTAvQS2JkifX1UrhPPdyN4GHvM20HhvIMqqU1yotQ==}
+    engines: {node: ^12.22.0 || ^14.17.0 || >=16.0.0}
+
+  '@oxlint/plugins@1.97.0':
+    resolution: {integrity: sha512-8gNwgIg89/v9asupdwKOOapwDbDBDsLO9h9YYGCbg7oUe6UECENHST/4r92L5kwOOR+y853P2SI190gWru4K4g==}
     engines: {node: ^12.22.0 || ^14.17.0 || >=16.0.0}
 
   '@pnpm/cli.meta@1100.1.6':
@@ -3159,6 +3288,8 @@ snapshots:
     optional: true
 
   '@oxlint/plugins@1.93.0': {}
+
+  '@oxlint/plugins@1.97.0': {}
 
   '@pnpm/cli.meta@1100.1.6':
     dependencies:
