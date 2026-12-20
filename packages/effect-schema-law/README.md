@@ -2,7 +2,7 @@
 
 Property-test codec laws for [Effect](https://effect.website) `Schema`.
 
-A schema's round trip starts from a Type value and is the default it is held to: `decode(encode(value))` is equivalent to `value`, and re-encoding is equivalent to the original encoded form. `ruleOfSchemas` asserts those laws as ordinary Vitest tests, drawing inputs from the schema itself and checking the runs with Effect's native `Arbitrary` runner:
+Effect's [**The Rule of Schemas**](https://effect.website/docs/v3/schema/introduction#the-rule-of-schemas) requires that encoding and then decoding a value return the original value. `ruleOfSchemas` and `recursionLaws` turn that rule into generated Vitest tests, drawing inputs through Effect's native `Arbitrary` runner:
 
 - **Round-trip identity** — `decode(encode(x))` is equivalent to `x`.
 - **Encode stability** — re-encoding the decoded value is equivalent to the original encoded form.
