@@ -32,7 +32,7 @@ catalog:
   "@noble/hashes": ^2.4.0
   vitest: ^5.1.0
   "@vitest/coverage-v8": ^5.1.0
-  "@vitest/coverage-istanbul": ^5.1.0
+  "@vitest/coverage-istanbul": ^5.1.2
   vite: ^8.4.1
   tsdown: ^0.23.8
   rimraf: ^6.1.4
@@ -54,8 +54,8 @@ catalog:
   type-fest: ^5.10.0
   "@storybook/addon-vitest": ^10.6.7
   "@storybook/react-vite": ^10.6.7
-  "@vitest/browser": ^5.1.0
-  "@vitest/browser-playwright": ^5.1.0
+  "@vitest/browser": ^5.1.2
+  "@vitest/browser-playwright": ^5.1.2
   playwright: ^1.65.2
   "@pnpm/logger": ^1100.0.0
   "@pnpm/workspace.projects-reader": ^1101.1.9
