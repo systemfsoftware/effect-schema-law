@@ -1,6 +1,5 @@
-import { Cause, Effect, Exit, Formatter, Schema } from 'effect'
+import { Cause, Effect, Formatter, Schema } from 'effect'
 import * as Arbitrary from 'effect/Arbitrary'
-import * as fc from 'fast-check'
 import { inject, it } from 'vitest'
 import { LawDrawFailed, LawErred, type LawFailure, LawRefuted } from './law-failure.schema.js'
 
@@ -42,12 +41,6 @@ export const LAW_MAX_SIZE = 10
 
 const DEFAULT_RUNS = 100
 
-const SEED_MAX = 0x7fffffff
-
-const DRAW = fc.record({ seed: fc.integer({ min: 0, max: SEED_MAX }), size: fc.integer({ min: 0, max: LAW_MAX_SIZE }) })
-
-type Draw = { readonly seed: number; readonly size: number }
-
 const toArbitrary = (input: LawInput): Arbitrary.Arbitrary<unknown> =>
   Schema.isSchema(input) ? Arbitrary.schema(input) : input
 
@@ -77,59 +70,38 @@ const runsOf = (own: number | undefined): number => orDefaultRuns(own ?? provide
 
 const detailOf = (cause: Cause.Cause<unknown>): string => Formatter.format(Cause.squash(cause))
 
-const firstDrawn = <V>(law: string, sample: ReadonlyArray<V>): Effect.Effect<V, LawDrawFailed> => {
-  const [values] = sample
-  return values === undefined
-    ? Effect.fail(new LawDrawFailed({ law, detail: 'the Arbitrary produced no value' }))
-    : Effect.succeed(values)
-}
-
-const drawValues = <V extends ReadonlyArray<unknown>>(
-  law: string,
-  arbitrary: Arbitrary.Arbitrary<V>,
-  draw: Draw,
-): Effect.Effect<V, LawDrawFailed> =>
-  Arbitrary.sampleEffect(arbitrary, { count: 1, seed: draw.seed, size: draw.size }).pipe(
-    Effect.mapError((error) => new LawDrawFailed({ law, detail: Formatter.format(error) })),
-    Effect.flatMap((sample) => firstDrawn(law, sample)),
-  )
-
-const verdictOf = (law: string, values: ReadonlyArray<unknown>, verdict: boolean): Effect.Effect<void, LawRefuted> =>
-  verdict === true ? Effect.void : Effect.fail(new LawRefuted({ law, counterexample: Formatter.format(values) }))
-
-const judgeDraw = <V extends ReadonlyArray<unknown>, E>(
+const lawStep = <V extends ReadonlyArray<unknown>, E>(
   law: string,
   values: V,
   judge: (values: V) => Effect.Effect<LawVerdict, E>,
-): Effect.Effect<LawVerdict, LawFailure> =>
+  note: (verdict: LawVerdict) => void,
+): Effect.Effect<boolean, LawErred> =>
   judge(values).pipe(
     Effect.catchCause((cause) =>
       Effect.fail(new LawErred({ law, counterexample: Formatter.format(values), detail: detailOf(cause) }))
     ),
+    Effect.map((verdict) => {
+      note(verdict)
+      return verdict.holds
+    }),
   )
 
-const lawAt = <V extends ReadonlyArray<unknown>, E>(
-  law: string,
-  arbitrary: Arbitrary.Arbitrary<V>,
-  judge: (values: V) => Effect.Effect<LawVerdict, E>,
-  note: (verdict: LawVerdict) => void,
-  capture: (failure: LawFailure) => void,
-) =>
-(draw: Draw): Effect.Effect<void, LawFailure> =>
-  drawValues(law, arbitrary, draw).pipe(
-    Effect.flatMap((values) =>
-      judgeDraw(law, values, judge).pipe(
-        Effect.tap((verdict) => Effect.sync(() => note(verdict))),
-        Effect.flatMap((verdict) => verdictOf(law, values, verdict.holds)),
-      )
-    ),
-    Effect.tapError((failure) => Effect.sync(() => capture(failure))),
-  )
+type Falsified<A> = Arbitrary.Falsified<A, LawErred>
 
-const runDraw = async (program: Effect.Effect<void, LawFailure>): Promise<void> => {
-  const exit = await Effect.runPromiseExit(program)
-  if (Exit.isFailure(exit)) throw Cause.squash(exit.cause)
-}
+type Unchecked = Arbitrary.Exhausted | Arbitrary.ReplayMismatch
+
+type Unsuccessful<A> = Falsified<A> | Unchecked
+
+const falsifiedOf = <A>(law: string, result: Falsified<A>): LawFailure =>
+  result.failure._tag === 'PropertyError'
+    ? result.failure.error
+    : new LawRefuted({ law, counterexample: Formatter.format(result.shrunkInput) })
+
+const uncheckedOf = (law: string, result: Unchecked): LawFailure =>
+  new LawDrawFailed({ law, detail: Arbitrary.formatCheckFailure(result) ?? result._tag })
+
+const failureOf = <A>(law: string, result: Unsuccessful<A>): LawFailure =>
+  result._tag === 'Falsified' ? falsifiedOf(law, result) : uncheckedOf(law, result)
 
 /** Runs one law and answers whether any draw was an instance of the relation it states. */
 const checkLaw = async <G extends Gens, E>(
@@ -137,26 +109,20 @@ const checkLaw = async <G extends Gens, E>(
   of: G,
   judge: (values: Values<G>) => Effect.Effect<LawVerdict, E>,
   runs: number,
-  capture?: (failure: LawFailure) => void,
 ): Promise<boolean> => {
   const arbitrary = arbitraryOrFailed(law, of)
   let instanced = false
   const note = (verdict: LawVerdict): void => {
     if (verdict.instance) instanced = true
   }
-  const remember = capture ?? (() => {})
-  const at = lawAt(law, arbitrary, judge, note, remember)
-  await fc.assert(fc.property(DRAW, (draw) => runDraw(at(draw))), {
-    numRuns: runs,
-    noDefaultPlugins: true,
-    plugins: [fc.defaultReporter({ includeErrorInReport: true })],
-  })
+  const result = await Effect.runPromise(
+    Arbitrary.checkEffect(arbitrary, (values) => lawStep(law, values, judge, note), {
+      runs,
+      size: LAW_MAX_SIZE,
+    }),
+  )
+  if (result._tag !== 'Passed') throw failureOf(law, result)
   return instanced
-}
-
-const rethrowCaptured = (failure: LawFailure | undefined, error: unknown): never => {
-  if (failure !== undefined) throw failure
-  throw error
 }
 
 export const runLaw = async <G extends Gens, E>(
@@ -164,16 +130,7 @@ export const runLaw = async <G extends Gens, E>(
   of: G,
   judge: (values: Values<G>) => Effect.Effect<LawVerdict, E>,
   runs?: number,
-): Promise<boolean> => {
-  let failure: LawFailure | undefined
-  try {
-    return await checkLaw(law, of, judge, orDefaultRuns(runs), (captured) => {
-      failure = captured
-    })
-  } catch (error) {
-    return rethrowCaptured(failure, error)
-  }
-}
+): Promise<boolean> => checkLaw(law, of, judge, orDefaultRuns(runs))
 
 interface SkipContext {
   skip(note?: string): unknown

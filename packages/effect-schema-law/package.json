@@ -10,14 +10,13 @@
   },
   "homepage": "https://github.com/systemfsoftware/effect-schema-law/tree/main/packages/effect-schema-law#readme",
   "bugs": "https://github.com/systemfsoftware/effect-schema-law/issues",
-  "description": "Property-test any Effect Schema's codec laws — round-trip identity and encode stability — as plain Vitest tests, generated from Effect Arbitrary and driven by fast-check.",
+  "description": "Property-test any Effect Schema's codec laws — round-trip identity and encode stability — as plain Vitest tests, generated and checked by Effect's native Arbitrary runner.",
   "keywords": [
     "effect",
     "effect-ts",
     "schema",
     "codec",
     "property-testing",
-    "fast-check",
     "vitest",
     "roundtrip",
     "law-testing",
@@ -46,9 +45,6 @@
     "api:update": "api-extractor run --local",
     "lint": "f=${OXLINT_FORMAT:-${AGENT:+agent}}; effect-tsgo oxlint . --format=${f:-default}",
     "attw": "attw --pack ."
-  },
-  "dependencies": {
-    "fast-check": "catalog:"
   },
   "devDependencies": {
     "@microsoft/api-extractor": "catalog:",
