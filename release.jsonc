@@ -8,8 +8,7 @@
   "versioning": {
     "strategy": "changesets",
   },
-  // The seed pull request lands on an empty main commit that has no turbo.json,
-  // so the paths gate classifies it; a follow-up restores the turbo gate once
-  // main carries the workspace.
-  "gate": { "strategy": "paths" },
+  // A pull request whose head moves a publishable package's turbo `build` hash
+  // away from the base ships an intent naming that package.
+  "gate": { "strategy": "turbo", "task": "build" },
 }
