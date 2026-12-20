@@ -17,11 +17,15 @@
     "oxc",
     "lint",
     "linter",
+    "linting",
     "lint-rules",
     "effect",
     "effect-ts",
+    "effect-schema",
     "schema",
-    "property-testing"
+    "tagged-error",
+    "typescript",
+    "static-analysis"
   ],
   "type": "module",
   "files": [

@@ -1,6 +1,8 @@
 # @systemfsoftware/effect-schema-recursion-budget
 
-A recursive Effect Schema union declares its own generation budget as data, in stock Effect vocabulary:
+Gives a recursive Effect Schema union its own generation budget as data, in stock Effect vocabulary.
+
+A recursive union needs one `Schema.suspend` at the recursion point, and a `recursionBudget` annotation states the ceiling and shape of the values the generator may draw:
 
 ```ts
 import { Schema as S } from 'effect'
@@ -23,34 +25,57 @@ export const Expr: S.Schema<Expr> = S.suspend((): S.Schema<Expr> => S.Union([Lit
 })
 ```
 
-One `Schema.suspend` at the recursion point, members referencing the union binding directly, and a `recursionBudget` annotation stating the ceiling (`maxDepth`) and the shape (`depthSize`) of the values the generator may draw. Decode, encode and equivalence are untouched — the budget governs generation only.
+One `Schema.suspend` at the recursion point, members referencing the union binding directly, and a `recursionBudget` annotation stating `maxDepth` (a whole number at least 1) and `depthSize` (`'small' | 'medium' | 'large'`). Decode, encode, and equivalence are untouched — the budget governs generation only.
 
-## What materializes it
+## Install
 
-`recursionBudgetTransform` is a Vite plugin. It rewrites a module that carries the annotation, injecting the `toCodecArbitrary` hook that honors it plus an import of the runtime that builds it:
+```sh
+pnpm add -D @systemfsoftware/effect-schema-recursion-budget
+```
 
-- the terminal branch past the ceiling is every member the cycle cannot reach;
-- the recursive branch is the union derived lazily per generated value, the same shape effect's own `Schema.suspend` derivation uses;
+`effect` is a peer dependency — you bring your own, so one copy of it derives your application's values.
+
+## Quick start
+
+The package's Vite plugin materializes the annotation:
 
 ```ts
 // vitest.config.ts
 import { recursionBudgetTransform } from '@systemfsoftware/effect-schema-recursion-budget'
+import { defineConfig } from 'vitest/config'
 
 export default defineConfig({ plugins: [recursionBudgetTransform()] })
 ```
 
-`inlineSchemaTests` (`@systemfsoftware/effect-schema-vite`) composes it, so a package that generates schema laws needs no extra configuration; any other package registers it in its own Vitest configuration, as above. A hand-written `toCodecArbitrary` in the same annotation wins — the transform never overwrites a declared derivation.
+Then pass the recursive schema to `recursionLaws` from [`@systemfsoftware/effect-schema-law`](https://github.com/systemfsoftware/effect-schema-law/tree/main/packages/effect-schema-law) so its generation laws check the declared ceiling.
 
-A declared budget that nothing materializes fails loudly rather than silently: `recursionLaws` (`@systemfsoftware/effect-schema-law`) reports `Budget_RequiresTransform` naming the plugin to register. A malformed budget — a ceiling that is not a whole number ≥ 1, a shape outside `'small' | 'medium' | 'large'` — refuses the module at load with `recursionBudget: expected …`, and an annotation on a suspension that does not wrap a `Schema.Union`, or whose members all reach the cycle, refuses derivation with a named error.
+If you already use [`@systemfsoftware/effect-schema-vite`](https://github.com/systemfsoftware/effect-schema-law/tree/main/packages/effect-schema-vite), `inlineSchemaTests()` composes this transform; you do not need to register it separately.
 
-## Install
+## What materializes the budget
 
-```bash
-pnpm add -D @systemfsoftware/effect-schema-recursion-budget
-```
+`recursionBudgetTransform` is a Vite plugin with `enforce: 'pre'`. A module that carries a `recursionBudget` annotation is parsed and rewritten to inject:
 
-`effect` is a peer dependency — you bring your own, so one copy of it derives your whole application's values.
+- a `toCodecArbitrary` hook that honors the budget, with the terminal branch being every member the cycle cannot reach and the recursive branch derived lazily per generated value;
+- an import of `@systemfsoftware/effect-schema-recursion-budget/runtime`, which implements the hook.
+
+A hand-written `toCodecArbitrary` in the same annotation wins — the transform never overwrites a declaration. It only parses `.ts` modules that mention `recursionBudget`; virtual modules and files under `/node_modules/` are skipped.
+
+A declared budget that nothing materialized fails loudly rather than silently generating stock values: `recursionLaws` from `@systemfsoftware/effect-schema-law` reports `Budget_RequiresTransform` naming the plugin to register. A malformed budget — a non-integer or sub-1 `maxDepth`, or a `depthSize` outside the three literals — refuses the module at load with `recursionBudget: expected …`. An annotation on a suspension that does not wrap a `Schema.Union`, or whose members all reach the cycle, refuses derivation with a named error.
+
+## API
+
+| Export                               | Description                                                                                                    |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| `recursionBudgetTransform()`         | Returns `{ name, enforce: 'pre', transform }` for the Vite plugin.                                             |
+| `RecursionBudgetPlugin`              | The plugin object type returned by `recursionBudgetTransform`.                                                 |
+| `RECURSION_BUDGET_RUNTIME_SPECIFIER` | The runtime subpath the transform injects: `'@systemfsoftware/effect-schema-recursion-budget/runtime'`.        |
+| `budgetToArbitrary`                  | Runtime-only helper exported from `/runtime` that builds the derivation hook for a `getSelf` thunk and budget. |
+| `RecursionBudget`                    | Runtime-only type: `{ maxDepth: number; depthSize: 'small' \| 'medium' \| 'large' }`.                          |
+
+## Support
+
+Report bugs or open issues in the [effect-schema-law issue tracker](https://github.com/systemfsoftware/effect-schema-law/issues).
 
 ## License
 
-Apache-2.0. Part of [systemfsoftware/effect-schema-law](https://github.com/systemfsoftware/effect-schema-law/tree/main/packages/effect-schema-recursion-budget#readme).
+[Apache-2.0](https://github.com/systemfsoftware/effect-schema-law/blob/main/LICENSE). Part of [systemfsoftware/effect-schema-law](https://github.com/systemfsoftware/effect-schema-law).

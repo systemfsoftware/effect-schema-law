@@ -13,13 +13,21 @@
   },
   "homepage": "https://github.com/systemfsoftware/effect-schema-law/tree/main/packages/effect-schema-discovery#readme",
   "bugs": "https://github.com/systemfsoftware/effect-schema-law/issues",
-  "description": "Effect Schema source-discovery walk for the Vite law plugin.",
+  "description": "Finds exported Effect Schema declarations in TypeScript sources using oxc and the TypeScript type checker.",
   "keywords": [
     "effect",
     "effect-ts",
+    "effect-schema",
     "schema",
     "discovery",
-    "typescript"
+    "source-discovery",
+    "static-analysis",
+    "ast",
+    "oxc",
+    "type-checker",
+    "codec",
+    "typescript",
+    "testing"
   ],
   "type": "module",
   "exports": {

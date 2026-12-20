@@ -17,13 +17,18 @@
   "keywords": [
     "effect",
     "effect-ts",
+    "effect-schema",
     "schema",
     "vite",
+    "vite-plugin",
     "vitest",
     "plugin",
     "property-testing",
+    "property-based-testing",
     "law-testing",
-    "typescript"
+    "codec",
+    "typescript",
+    "testing"
   ],
   "type": "module",
   "exports": {

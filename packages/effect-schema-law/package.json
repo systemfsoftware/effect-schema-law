@@ -14,15 +14,19 @@
   "keywords": [
     "effect",
     "effect-ts",
+    "effect-schema",
     "schema",
     "codec",
     "property-testing",
-    "vitest",
-    "roundtrip",
+    "property-based-testing",
     "law-testing",
+    "roundtrip",
+    "arbitrary",
+    "vitest",
+    "typescript",
+    "testing",
     "validation",
-    "serialization",
-    "typescript"
+    "serialization"
   ],
   "type": "module",
   "exports": {
