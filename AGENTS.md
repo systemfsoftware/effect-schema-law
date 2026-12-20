@@ -27,10 +27,10 @@ nix develop --accept-flake-config --command pnpm install
 
 ## Gate
 
-- `pnpm check:local` before delivery: dprint, build, lint, typecheck, type tests, API reports, attw and the tests at the
-  local conformance profile.
-- CI (`.github/workflows/ci.yml`) calls the monorepo's reusable checks at a pinned commit. A pull request runs dprint
-  and the affected static tasks (build, lint, typecheck, test:types, api:check, attw); a Mergify queue draft
+- `pnpm check:local` before delivery: dprint, gritlint conventions, build, lint, typecheck, type tests, API reports, attw
+  and the tests at the local conformance profile.
+- CI (`.github/workflows/ci.yml`) calls the monorepo's reusable checks at a pinned commit. A pull request runs dprint,
+  gritlint conventions and the affected static tasks (build, lint, typecheck, test:types, api:check, attw); a Mergify queue draft
   (`mergify/merge-queue/*`) and a push to main run `pnpm check:ci`, adding the whole test suite. `nix.yml` builds the
   flake outputs on main only.
 - Never start a local mutation run; mutation runs in CI only.
@@ -39,6 +39,7 @@ nix develop --accept-flake-config --command pnpm install
 ## Conventions
 
 - Run `pnpm --filter <pkg> <cmd>` from the root; never `cd` into packages, never `npx`.
+- Repo-wide convention rules: `pnpm lint:conventions` (gritlint, configured in `gritlint.json`).
 - Commits: `type(scope): subject` (commitlint).
 - Tooling scripts are TypeScript run by the toolchain already in the workspace; no synchronous IO in new scripts.
 
