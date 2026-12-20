@@ -11,9 +11,12 @@
     nixpkgs.follows = "core/nixpkgs";
     pnpm-release-management.url = "github:systemfsoftware/pnpm-release-management";
     dprint.url = "github:systemfsoftware/dprint";
+    # gritlint's own repository builds and gates the binary, and its rule
+    # packs are compiled into it; this flake re-exports it for `bin/gritlint`.
+    gritlint.url = "github:systemfsoftware/gritlint";
   };
 
-  outputs = { self, nixpkgs, core, pnpm-release-management, dprint }:
+  outputs = { self, nixpkgs, core, pnpm-release-management, dprint, gritlint }:
     let
       lib = nixpkgs.lib;
       systems = [ "x86_64-linux" "aarch64-linux" ];
@@ -29,12 +32,22 @@
         };
     in
     {
-      packages = forEachSystem workspaceOf;
+      packages = forEachSystem (pkgs:
+        let
+          workspace = workspaceOf pkgs;
+          own = {
+            inherit (gritlint.packages.${pkgs.stdenv.hostPlatform.system}) gritlint gritlint-unwrapped;
+          };
+          clashes = builtins.attrNames (builtins.intersectAttrs own workspace);
+        in
+        assert clashes == [ ] || throw "flake.nix: workspace packages ${lib.concatStringsSep ", " clashes} collide with flake packages";
+        workspace // own);
 
       devShells = forEachSystem (pkgs: {
         default = pkgs.mkShell {
           packages = [
             dprint.packages.${pkgs.stdenv.hostPlatform.system}.default
+            self.packages.${pkgs.stdenv.hostPlatform.system}.gritlint
             pkgs.nodejs_26
             pkgs.pnpm_12
           ];
