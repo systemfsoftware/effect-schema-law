@@ -29,9 +29,10 @@ nix develop --accept-flake-config --command pnpm install
 
 - `pnpm check:local` before delivery: dprint, build, lint, typecheck, type tests, API reports, attw and the tests at the
   local conformance profile.
-- CI (`.github/workflows/ci.yml`) calls the monorepo's reusable checks at a pinned commit. A pull request runs the
-  static lane and the affected tests; a Mergify queue draft (`mergify/merge-queue/*`) and a push to main run the full
-  suite. `nix.yml` builds the flake outputs on main only.
+- CI (`.github/workflows/ci.yml`) calls the monorepo's reusable checks at a pinned commit. A pull request runs dprint
+  and the affected static tasks (build, lint, typecheck, test:types, api:check, attw); a Mergify queue draft
+  (`mergify/merge-queue/*`) and a push to main run `pnpm check:ci`, adding the whole test suite. `nix.yml` builds the
+  flake outputs on main only.
 - Never start a local mutation run; mutation runs in CI only.
 - Version bumps: every change to a publishable package's packed output advances its version at least a patch.
 
