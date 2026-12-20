@@ -23,7 +23,7 @@ Extracted from the `systemfsoftware/systemfsoftware` monorepo.
 Local setup:
 
 ```bash
-nix develop --accept-flake-config --command pnpm install
+nix develop --command pnpm install
 ```
 
 ## Gate
