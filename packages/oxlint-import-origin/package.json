@@ -10,6 +10,19 @@
     "directory": "packages/oxlint-import-origin"
   },
   "description": "Import-origin resolver for oxlint rules: what module and exported name does this AST reference ultimately denote? Shared by the plugins that gate on import origin.",
+  "keywords": [
+    "oxlint",
+    "oxlint-plugin",
+    "oxc",
+    "import-resolution",
+    "static-analysis",
+    "ast",
+    "effect",
+    "effect-schema",
+    "schema",
+    "typescript",
+    "linting"
+  ],
   "type": "module",
   "scripts": {
     "build": "tsdown -l warn",

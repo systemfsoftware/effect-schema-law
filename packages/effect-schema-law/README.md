@@ -1,11 +1,18 @@
 # @systemfsoftware/effect-schema-law
 
-Property-test codec laws for [Effect](https://effect.website) `Schema`.
+Property-test codec and generation laws for [Effect Schema](https://effect.website), as ordinary Vitest tests.
 
-Effect's [**The Rule of Schemas**](https://effect.website/docs/v3/schema/introduction#the-rule-of-schemas) requires that encoding and then decoding a value return the original value. `ruleOfSchemas` turns that rule into generated Vitest codec tests. It draws inputs through Effect's native `Arbitrary` runner and registers the two checks below:
+Effect's documentation states [The Rule of Schemas](https://effect.website/docs/v3/schema/introduction#the-rule-of-schemas): schemas should be defined so that encoding and then decoding a value returns the original value. A schema whose encoder and decoder disagree still compiles, and its ordinary tests can pass. `ruleOfSchemas` turns that rule into property tests that draw inputs through Effect's native `Arbitrary` runner. `recursionLaws` adds the matching generation laws for recursive unions.
 
-- **Round-trip identity** — `decode(encode(x))` is equivalent to `x`.
-- **Encode stability** — re-encoding the decoded value is equivalent to the original encoded form.
+## Install
+
+```sh
+pnpm add -D @systemfsoftware/effect-schema-law vitest
+```
+
+`effect` and `vitest` are peer dependencies. Install `effect` with your application if it is not already there. `vitest` is marked optional only so installing this package outside a test toolchain does not warn; registering laws requires it. No other test runner or property-testing engine is needed.
+
+## Quick start
 
 ```ts
 import { ruleOfSchemas } from '@systemfsoftware/effect-schema-law'
@@ -13,15 +20,49 @@ import { Schema as S } from 'effect'
 
 const Email = S.String.pipe(S.brand('Email'))
 
-// inside a Vitest file — registers two property tests
+// In a Vitest test file (or in an `if (import.meta.vitest !== void 0)` block).
+// Registers the codec property tests for this schema.
 ruleOfSchemas('Email', Email)
 ```
 
+Call `ruleOfSchemas(name, schema)` at the top level of a Vitest test file, or inside an `if (import.meta.vitest !== void 0)` block in the module that declares the schema. A bundler that defines `import.meta.vitest` as `undefined` compiles that branch away, so nothing reaches your published output.
+
+`@systemfsoftware/effect-schema-vite` can generate the law suite automatically for every exported schema it discovers. `ruleOfSchemas` is also usable directly when you want to choose the schemas yourself.
+
+## What `ruleOfSchemas` checks
+
+`ruleOfSchemas(name, schema)` registers up to two property tests for the codec:
+
+- **Round-trip identity** — `decode(encode(x))` is equivalent to `x`.
+- **Encode stability** — re-encoding the decoded value is equivalent to the original encoded form.
+- **One-way schemas** — a codec that refuses one direction settles the laws that can apply to it. See [One-way schemas](#one-way-schemas).
+- **Determinism** — when a refusal is observed, an additional law checks that decoding or encoding twice yields the same outcome and equivalent values.
+- **Never a silent pass** — a law whose draws never produce an instance ends skipped with a reason. A refutation is raised before the skip decision.
+
+Failing laws report the drawn counterexample, shrunk by Effect's `Arbitrary` runner. A draw the schema's `Arbitrary` cannot produce, or an Effect verdict that fails, is reported as its own failure, never as a refutation.
+
+## Options and API
+
+```ts
+ruleOfSchemas('Email', Email, { runs: 250 })
+
+// Curried form
+ruleOfSchemas('Email')(Email, { runs: 250 })
+```
+
+| Export                 | Signature                          | What it does                                                                                |
+| ---------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------- |
+| `ruleOfSchemas`        | `(name, schema, options?) => void` | Registers the codec laws for an Effect `Codec`.                                             |
+| `recursionLaws`        | `(label, schema) => void`          | Registers generation laws for a recursive union, or nothing if there is no recursion cycle. |
+| `RuleOfSchemasOptions` | `{ runs?: number }`                | Overrides the draw count for both codec laws.                                               |
+
+`runs` defaults to 100 property draws. Pass it as the third argument, or via the curried form.
+
 ## One-way schemas
 
-A schema may forbid a direction with `SchemaGetter.forbidden`, and Effect reports the restriction as a `Forbidden` schema issue. A value the codec refuses to encode has no round trip, so the law holds for that value instead of refuting it; a value that encodes must still round-trip, and any failure that is not a `Forbidden` issue refutes as before.
+A schema may forbid a direction with `SchemaGetter.forbidden`, and Effect reports the restriction as a `Forbidden` schema issue. A value the codec refuses to encode has no round trip, so the law holds for that value instead of refuting it. A value that encodes must still round-trip, and any failure that is not a `Forbidden` issue refutes as before.
 
-The laws recognise a one-way schema from what the codec returns, never from a name, suffix or annotation. At registration a fixed sample of Type-side values decides only how the Type-side laws are titled and which law for the surviving direction is registered:
+The laws recognize a one-way schema from what the codec returns, never from a name, suffix, or annotation. At registration, a fixed sample of Type-side values decides how the Type-side laws are titled and which law for the surviving direction is registered:
 
 - `∀x_<name>Enc_=x` and `∀x_<name>_=x` — no refusal was sampled; the schema is held to the round trip.
 - `∀x_<name>Enc_→Forbidden|=x` and `∀x_<name>_→Forbidden|=x` — a refusal was sampled; the values it refuses have no round trip to state.
@@ -34,38 +75,36 @@ The generated laws do not prove that a one-way decode maps each input to the rig
 
 ## A law that evaluated nothing
 
-A law never reports a pass for a relation no draw evaluated. When every draw held but no draw was an instance, the test ends **skipped** with the reason:
+A law never reports a pass for a relation no draw evaluated. When every draw held but no draw was an instance, the test ends skipped with the reason:
 
-- a surviving-direction decode law whose Encoded side the generator cannot draw decodable values from — declare the wire format on the Encoded side so the generator can draw it, or write the transformation over the parsed value; until then only examples or contract cases exercise the decoder;
+- a surviving-direction decode law whose Encoded side the generator cannot draw decodable values from — declare the wire format on the Encoded side so the generator can draw it, or write the transformation over the parsed value; until then only examples and contract cases exercise the decoder;
 - a Type-side law titled `=x` on which no value completed a round trip, or an encode-determinism law on which no value encoded.
 
-A law under a `→Forbidden|=x` title has an instance on every draw, because the refusal is part of what it states. A refutation is raised before the skip is decided, so a skip never hides a failure.
+A law under a `→Forbidden|=x` title has an instance on every draw, because the refusal is part of what it states.
 
 ## Recursive schemas
 
-`recursionLaws(label, schema)` adds the generation laws a recursive union needs, and registers nothing at all for a schema whose syntax tree carries no recursion cycle. Pass the schema that _is_ the recursion point — the `Schema.suspend` that returns the union, or the union itself:
-
-- **Nesting inside the declared ceiling** — every generated value stays within the budget the schema declares (a schema that declares none is held to the fixed per-suspension ceiling).
-- **Deep values stay reachable** — a sample of generated values keeps a floor of deeply nested values. Registered only when the declaration asks for more depth than the stock derivation reaches, so it is never a claim that cannot be made.
-- **Every member stays inhabited** — each member of the cycle is reachable from generation.
+`recursionLaws(label, schema)` adds the generation laws a recursive union needs. Pass the schema that is the recursion point — the `Schema.suspend` that returns the union, or the union itself. A schema without a recursive union at that root registers nothing:
 
 ```ts
 import { recursionLaws } from '@systemfsoftware/effect-schema-law'
 
-// beside ruleOfSchemas — registers two more property tests for a recursive union
+// Beside ruleOfSchemas — registers the recursion laws for a recursive union.
 recursionLaws('Expr', Expr)
 ```
 
-A `recursionBudget` annotation that nothing materialized — the plugin that builds the derivation hook is missing from the test run — fails the suite by name rather than quietly generating stock values.
+The recursion laws check:
 
-## Install
+- **Nesting inside the declared ceiling** — every generated value stays within the budget the schema declares. A schema that declares none is held to the fixed per-suspension ceiling.
+- **Deep values stay reachable** — a sample of generated values keeps a floor of deeply nested values. Registered only when the declaration asks for more depth than stock derivation reaches.
+- **Every member stays inhabited** — each member of the cycle is reachable from generation.
 
-```bash
-pnpm add -D @systemfsoftware/effect-schema-law
-```
+A recursive union declares its budget with a `recursionBudget` annotation. `@systemfsoftware/effect-schema-recursion-budget` materializes that annotation for the generator; `@systemfsoftware/effect-schema-vite` includes its transform. A budget that nothing materialized fails the suite by name (`Budget_RequiresTransform`) rather than quietly generating stock values.
 
-Install as a **devDependency** — the entry registers tests. `effect` and `vitest` are peer dependencies: you bring your own, so the helper shares your single test-runner instance. `vitest` is marked optional only so installing the package outside a test toolchain does not warn; registering laws needs it. No other test runner or property-testing engine is required.
+## Support
 
-A failing law reports the drawn counterexample, shrunk by Effect's `Arbitrary` runner. A draw the schema's `Arbitrary` cannot produce, or an Effect verdict that fails, is reported as its own failure, never as a refutation.
+Report bugs or open issues in the [effect-schema-law issue tracker](https://github.com/systemfsoftware/effect-schema-law/issues).
 
-Call `ruleOfSchemas(name, schema)` at the top level of a Vitest test file, or inside an `if (import.meta.vitest !== void 0)` block in the module that declares the schema — a bundler that defines `import.meta.vitest` as `undefined` compiles that branch away, so nothing reaches your published output.
+## License
+
+[Apache-2.0](https://github.com/systemfsoftware/effect-schema-law/blob/main/LICENSE). Part of [systemfsoftware/effect-schema-law](https://github.com/systemfsoftware/effect-schema-law).
