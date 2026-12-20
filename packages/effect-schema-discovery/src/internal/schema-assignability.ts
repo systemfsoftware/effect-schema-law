@@ -31,7 +31,7 @@ const withProbeAliases = ({ aliases, source }: ModuleWithAliases): string =>
   [
     source,
     `export type ${aliases.schemaTop} = import('effect/Schema').Top`,
-    `export type ${aliases.error} = Error`,
+    `export type ${aliases.error} = InstanceType<typeof globalThis.Error>`,
     '',
   ].join('\n')
 
@@ -87,6 +87,9 @@ export const dataSchemaExportsByType = (
       const probes = moduleSymbol && aliases && probeTypesIn(checker, moduleSymbol, aliases)
       if (moduleSymbol === undefined || probes === undefined) {
         throw new Error(`TypeScript did not read the Schema aliases appended to ${m.filePath}`)
+      }
+      if (!isResolvedObjectType(probes.error) || isAssignableToEveryType(probes.error)) {
+        throw new Error(`TypeScript did not resolve the Error probe appended to ${m.filePath}`)
       }
       if (!isResolvedObjectType(probes.schemaTop)) continue
 

@@ -277,7 +277,7 @@ const deepShareOf = (sample: ReadonlyArray<unknown>): number =>
   sample.filter((value) => maxNestingDepthOf(value) >= DEEP_DEPTH).length / sample.length
 
 const coversEveryVariant = (sample: ReadonlyArray<unknown>, members: ReadonlyArray<S.Top>): boolean =>
-  members.every((member) => sample.some((value) => S.is(member)(value)))
+  members.length > 0 && members.every((member) => sample.some((value) => S.is(member)(value)))
 
 const isUnionAtRoot = (root: SchemaAST.AST, union: SchemaAST.Union): boolean => {
   if (root === union) return true
@@ -368,10 +368,13 @@ export const recursionLaws: {
     const maxDepth = maxDepthOfBudget(budget)
     const recursionSubject = recursionSubjectOf(arbitrary, members, sampleSizeOf(maxDepth, union))
 
-    prop(
-      `∀x_${label}Nesting_≤MaxDepth1`,
-      { of: [arbitrary], subject: recursionSubject, runs: TREE_SAMPLE_SEEDS },
-      (subject, [value]) => subject.depth(value) <= maxDepth + 1,
+    effectProp(
+      `∀s_${label}Nesting_≤MaxDepth1`,
+      { of: [S.Int], subject: recursionSubject, runs: TREE_SAMPLE_SEEDS },
+      (subject, [seed]) =>
+        subject.sample(seed).pipe(
+          Effect.map((sample) => sample.every((value) => subject.depth(value) <= maxDepth + 1)),
+        ),
     )
 
     registerDeepShareLaw(label, recursionSubject, maxDepth)
@@ -468,8 +471,8 @@ if (import.meta.vitest !== void 0) {
   const sampleOf = (schema: S.Constraint, seed: number) => sampledAt(arbitraryOf(schema), seed, sizeOf(schema))
 
   const declaredMembersOf = (schema: S.Constraint): ReadonlyArray<S.Top> => {
-    const union = firstRecursiveUnion(schema.ast)
-    if (union === undefined) return []
+    const union = rootCycleUnion(schema.ast)
+    if (union === undefined) throw new Error('the schema has no recursive union at its root')
     return union.types.map(memberSchemaOf)
   }
 
@@ -616,6 +619,13 @@ if (import.meta.vitest !== void 0) {
           sample.every((value) => subject.maxNestingDepthOf(value) <= declaredCapOf(ANNOTATED_EXPR))
         ),
       ),
+  )
+
+  effectProp(
+    '∀s_EmptyMembers_⊥Coverage',
+    { of: [S.Int], subject: IN_SOURCE_SUBJECT, runs: TREE_SAMPLE_SEEDS },
+    (subject, [seed]) =>
+      sampleOf(ANNOTATED_EXPR, seed).pipe(Effect.map((sample) => !subject.coversEveryVariant(sample, []))),
   )
 
   effectProp(

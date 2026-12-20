@@ -67,8 +67,10 @@ const memberNameOf = (current: OxcNode): string | undefined => {
 const propertyKeyOf = (property: OxcNode): string | undefined => {
   if (property.type !== 'Property' || property['computed'] === true) return undefined
   const key = property['key']
-  if (!isNode(key) || key.type !== 'Identifier') return undefined
-  return typeof key['name'] === 'string' ? key['name'] : undefined
+  if (!isNode(key)) return undefined
+  if (key.type === 'Identifier') return typeof key['name'] === 'string' ? key['name'] : undefined
+  if (key.type === 'Literal') return typeof key['value'] === 'string' ? key['value'] : undefined
+  return undefined
 }
 
 const propertyNamed = (properties: ReadonlyArray<unknown>, name: string): OxcNode | undefined => {

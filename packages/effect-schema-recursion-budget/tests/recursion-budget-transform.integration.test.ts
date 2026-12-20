@@ -1,12 +1,11 @@
 import { Gherkin, Given, it, makeFeature, Then, When } from '@systemfsoftware/effect-gherkin-spec'
-import { Effect, Schema } from 'effect'
+import { Effect, Schema, SchemaAST } from 'effect'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
 
 import { recursionBudgetTransform } from '@systemfsoftware/effect-schema-recursion-budget'
-import { budgetToArbitrary } from '@systemfsoftware/effect-schema-recursion-budget/runtime'
 
 const Feature = makeFeature({ it })
 
@@ -158,6 +157,14 @@ const exportsOf = (outcome: LoadOutcome, name: string): Schema.Top => {
   return value
 }
 
+const loadedHookOf = (outcome: LoadOutcome, name: string): SchemaAST.Link => {
+  const hook = SchemaAST.resolve(exportsOf(outcome, name).ast)?.['toCodecArbitrary']
+  if (typeof hook !== 'function') {
+    throw new Error(`the loaded module's ${name} carries no toCodecArbitrary hook`)
+  }
+  return (hook as () => SchemaAST.Link)()
+}
+
 const injectedSpecifierOf = (code: string | undefined): string => {
   const match = /__esRecursionBudget \} from ['"]([^'"]+)['"]/.exec(code ?? '')
   if (match?.[1] === undefined) throw new Error('the processed module carries no runtime import')
@@ -272,7 +279,7 @@ Feature('Declaring a generation budget on a recursive schema').body(({ scenario 
       Then(
         'the generated hook is imported from the runtime module the package ships and binds generation to the recursive union',
       )((s, expect) => {
-        const hook = budgetToArbitrary(() => exportsOf(s.outcome, 'Expr'), { maxDepth: 6, depthSize: 'small' })()
+        const hook = loadedHookOf(s.outcome, 'Expr')
         return expect({
           importFrom: injectedSpecifierOf(s.code),
           boundTo: hook.to._tag,

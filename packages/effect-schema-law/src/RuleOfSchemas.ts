@@ -212,7 +212,9 @@ const singleUnionMember = (ast: SchemaAST.Union, path: Set<SchemaAST.AST>): bool
 }
 
 const everyFieldSingle = (ast: SchemaAST.Objects, path: Set<SchemaAST.AST>): boolean =>
-  ast.propertySignatures.every((signature) => singleValueWithin(signature.type, path))
+  ast.propertySignatures.every(
+    (signature) => !SchemaAST.isOptional(signature.type) && singleValueWithin(signature.type, path),
+  )
 
 const singleObject = (ast: SchemaAST.Objects, path: Set<SchemaAST.AST>): boolean =>
   ast.indexSignatures.length === 0 && everyFieldSingle(ast, path)
@@ -404,6 +406,14 @@ if (import.meta.vitest !== void 0) {
     { ast: WrappedEmpty.ast, single: true },
     { ast: WrappedWide.ast, single: false },
   ]
+
+  const OptionalKeyStruct = S.Struct({ a: S.optionalKey(Lit) })
+
+  prop(
+    '∀s_OptionalKeyStruct_→TwoInhabitants',
+    { of: [S.Literal(0)], subject: { isSingleInhabitant } },
+    (subject) => !subject.isSingleInhabitant(OptionalKeyStruct.ast),
+  )
 
   const DeclarationIndex = S.Int.pipe(S.check(S.isBetween({ minimum: 0, maximum: DECLARED_INHABITANCE.length - 1 })))
 
