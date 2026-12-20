@@ -1,0 +1,92 @@
+{
+  "name": "@systemfsoftware/effect-schema-recursion-budget",
+  "license": "Apache-2.0",
+  "version": "2.0.11",
+  "author": "Ryan Lee <drdgvhbh@gmail.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/systemfsoftware/effect-schema-law.git",
+    "directory": "packages/effect-schema-recursion-budget"
+  },
+  "homepage": "https://github.com/systemfsoftware/effect-schema-law/tree/main/packages/effect-schema-recursion-budget#readme",
+  "bugs": "https://github.com/systemfsoftware/effect-schema-law/issues",
+  "description": "The recursionBudget annotation pipeline for Effect Schema unions: the Vite transform that materializes a declared generation budget into the arbitrary-derivation hook, and the injected runtime that builds it.",
+  "keywords": [
+    "effect",
+    "effect-ts",
+    "schema",
+    "recursion",
+    "fast-check",
+    "property-testing",
+    "arbitrary",
+    "typescript"
+  ],
+  "type": "module",
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "@systemfsoftware/source": "./src/mod.ts",
+      "types": "./dist/effect-schema-recursion-budget.d.ts",
+      "default": "./dist/index.mjs"
+    },
+    "./package.json": "./package.json",
+    "./runtime": {
+      "@systemfsoftware/source": "./src/recursion-budget-runtime.ts",
+      "types": "./dist/recursion-budget-runtime.d.ts",
+      "default": "./dist/recursion-budget-runtime.mjs"
+    }
+  },
+  "scripts": {
+    "clean": "rimraf dist",
+    "build": "tsdown -l warn && pnpm api:check",
+    "typecheck": "tsc -b",
+    "test": "vitest run",
+    "lint": "f=${OXLINT_FORMAT:-${AGENT:+agent}}; effect-tsgo oxlint . --format=${f:-default}",
+    "attw": "attw --pack .",
+    "api:check": "api-extractor-quiet run && api-extractor-quiet run --config api-extractor.runtime.json",
+    "api:update": "api-extractor run --local && api-extractor run --local --config api-extractor.runtime.json"
+  },
+  "dependencies": {
+    "@oxc-project/types": "catalog:",
+    "oxc-parser": "catalog:"
+  },
+  "devDependencies": {
+    "@microsoft/api-extractor": "catalog:",
+    "@systemfsoftware/arethetypeswrong-cli": "catalog:",
+    "@systemfsoftware/effect-gherkin-spec": "^8.4.6",
+    "@systemfsoftware/oxlint-config-dmmf": "^6.0.3",
+    "@systemfsoftware/tsconfig": "^2.3.2",
+    "@systemfsoftware/tsdown-config": "^0.2.4",
+    "@systemfsoftware/vitest": "^4.4.3",
+    "@systemfsoftware/vitest-config": "^0.2.4",
+    "@types/node": "catalog:",
+    "@vitest/coverage-v8": "catalog:",
+    "effect": "catalog:",
+    "fast-check": "catalog:",
+    "oxlint": "catalog:oxlint",
+    "rimraf": "catalog:",
+    "tsdown": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  },
+  "peerDependencies": {
+    "effect": "catalog:peers"
+  },
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/effect-schema-recursion-budget.d.ts",
+        "default": "./dist/index.mjs"
+      },
+      "./package.json": "./package.json",
+      "./runtime": {
+        "types": "./dist/recursion-budget-runtime.d.ts",
+        "default": "./dist/recursion-budget-runtime.mjs"
+      }
+    },
+    "provenance": true
+  }
+}
