@@ -146,7 +146,11 @@ const checkLaw = async <G extends Gens, E>(
   }
   const remember = capture ?? (() => {})
   const at = lawAt(law, arbitrary, judge, note, remember)
-  await fc.assert(fc.asyncProperty(DRAW, (draw) => runDraw(at(draw))), { numRuns: runs, includeErrorInReport: true })
+  await fc.assert(fc.property(DRAW, (draw) => runDraw(at(draw))), {
+    numRuns: runs,
+    noDefaultPlugins: true,
+    plugins: [fc.defaultReporter({ includeErrorInReport: true })],
+  })
   return instanced
 }
 
