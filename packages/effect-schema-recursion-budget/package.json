@@ -14,11 +14,19 @@
   "keywords": [
     "effect",
     "effect-ts",
+    "effect-schema",
     "schema",
     "recursion",
-    "property-testing",
+    "recursive-schema",
+    "recursion-budget",
+    "generation",
     "arbitrary",
-    "typescript"
+    "property-testing",
+    "vitest",
+    "vite",
+    "vite-plugin",
+    "typescript",
+    "typescript-transform"
   ],
   "type": "module",
   "files": [
