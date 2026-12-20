@@ -14,6 +14,7 @@ Extracted from the `systemfsoftware/systemfsoftware` monorepo.
 | `@systemfsoftware/effect-schema-vite`             | 3.1.13  | npm         |
 | `@systemfsoftware/effect-schema-discovery`        | 2.1.5   | npm         |
 | `@systemfsoftware/effect-schema-recursion-budget` | 2.0.11  | npm         |
+| `@systemfsoftware/oxlint-plugin-effect-schema`    | 6.2.1   | npm         |
 
 ## Dependencies on the systemfsoftware monorepo
 
