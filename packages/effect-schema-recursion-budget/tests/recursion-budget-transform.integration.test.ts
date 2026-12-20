@@ -158,11 +158,11 @@ const exportsOf = (outcome: LoadOutcome, name: string): Schema.Top => {
 }
 
 const loadedHookOf = (outcome: LoadOutcome, name: string): SchemaAST.Link => {
-  const hook = SchemaAST.resolve(exportsOf(outcome, name).ast)?.['toCodecArbitrary']
-  if (typeof hook !== 'function') {
+  const hook = SchemaAST.resolveAt<() => SchemaAST.Link>('toCodecArbitrary')(exportsOf(outcome, name).ast)
+  if (hook === undefined) {
     throw new Error(`the loaded module's ${name} carries no toCodecArbitrary hook`)
   }
-  return (hook as () => SchemaAST.Link)()
+  return hook()
 }
 
 const injectedSpecifierOf = (code: string | undefined): string => {
