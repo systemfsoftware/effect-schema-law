@@ -1,0 +1,15 @@
+{
+  // Read by systemfsoftware/pnpm-release-management's release tools, which the
+  // reusable workflows in .github/workflows/ run. Each package is versioned
+  // through its change intents, tagged <pkg>@vX.Y.Z, released on GitHub and
+  // published to npm through trusted publishing.
+  "base": "main",
+  "branch": "changeset-release/main",
+  "versioning": {
+    "strategy": "changesets",
+  },
+  // The seed pull request lands on an empty main commit that has no turbo.json,
+  // so the paths gate classifies it; a follow-up restores the turbo gate once
+  // main carries the workspace.
+  "gate": { "strategy": "paths" },
+}
