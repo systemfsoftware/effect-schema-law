@@ -12,7 +12,7 @@ allowBuilds:
   workerd: false
 catalog:
   typescript: ^7.0.2
-  microsandbox: 0.8.4
+  microsandbox: 0.8.5
   "@systemfsoftware/arethetypeswrong-cli": ^4.2.0
   "@alchemy.run/cloudflare": 2.0.0-beta.87
   "@alchemy.run/test": 2.0.0-beta.87
@@ -39,8 +39,8 @@ catalog:
   "@types/node": ^26.6.11
   tstyche: ^7.2.5
   "@microsoft/api-extractor": ^7.60.2
-  oxc-parser: ^0.161.0
-  "@oxc-project/types": ^0.161.0
+  oxc-parser: ^0.163.0
+  "@oxc-project/types": ^0.163.0
   "@testing-library/dom": ^10.4.2
   "@testing-library/react": ^16.3.3
   "@types/react": ^19.3.0
