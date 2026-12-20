@@ -9,6 +9,7 @@ Development requires the repository's Nix flake and dev shell. The dev shell pro
 - Node.js 26
 - pnpm 12 (the repository pins `pnpm@12.9.0`)
 - dprint, from the systemfsoftware/dprint flake
+- gritlint, from the systemfsoftware/gritlint flake
 
 ## Source Setup
 
