@@ -18,7 +18,7 @@ Development requires the repository's Nix flake and dev shell. The dev shell pro
 To install workspace packages, run:
 
 ```sh
-nix develop --accept-flake-config --command pnpm install
+nix develop --command pnpm install
 ```
 
 ## Running Package Commands
