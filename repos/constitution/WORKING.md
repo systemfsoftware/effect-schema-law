@@ -7,8 +7,12 @@ narrow these rules, never loosen them.
 - **SF-WRK-1** Deliver the whole task. Stop only when merged, in the merge
   queue, or blocked by something only the owner holds, and state which applies.
 - **SF-WRK-2** Do reversible work without asking.
-- **SF-WRK-4** Never run full test suites, end-to-end tests, or microVM runs on
-  shared hosts; leave them to CI.
+- **SF-WRK-4** On shared hosts, never run full-repository test suites, microVM
+  runs, or multi-service browser stacks; leave them to CI. A scoped
+  single-package integration run, including one that starts a single scoped
+  container, may run locally when it fits the host's resource budget.
+  - Why: those runs hold a shared host's CPU, memory and disk for long stretches
+    and starve other work, while CI runs them on dedicated runners.
 - **SF-WRK-5** Before any destructive or broad action, restate the instruction's
   verb and object in one line and act strictly on that, not on a nearby
   interpretation.
@@ -34,11 +38,16 @@ narrow these rules, never loosen them.
   which combines a deterministic structural floor and the owner's declared
   high-risk paths with an independent calibrated classifier and fails closed;
   where a repository has no risk check, every behavioural change is high-risk.
-  Every behavioural change receives independent review after its checks pass.
-  Before refactoring brownfield or untested code, commit characterization tests
-  that pass against the unmodified code; record non-trivial read-only
-  archaeology as a committed file under `docs/` in the same PR; and migrate in
-  complete units, removing the legacy path in the same PR.
+  Every behavioural change receives independent review after its checks pass,
+  except a bounded post-review fix delta on a PR that already holds an
+  independent review receipt, when the repository's calibrated, fail-closed risk
+  check verifies that the cumulative delta since that receipt addresses only
+  cited findings within structural bounds and introduces no new behaviour or
+  high-risk touch. Before refactoring brownfield or untested code, commit
+  characterization tests that pass against the unmodified code; record
+  non-trivial read-only archaeology as a committed file under `docs/` in the
+  same PR; and migrate in complete units, removing the legacy path in the same
+  PR.
 - **SF-WRK-9** Give every behavioural PR a body that states intent and
   non-goals, load-bearing decisions and rejected alternatives, raw verification
   evidence (commands, and CI run IDs once CI has run), the test and grader
