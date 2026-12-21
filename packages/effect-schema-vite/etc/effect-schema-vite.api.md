@@ -5,31 +5,17 @@
 ```ts
 
 import { Plugin as Plugin_2 } from 'vite';
-import { Schema } from 'effect';
-
-// Warning: (ae-forgotten-export) The symbol "LawSuiteSource" needs to be exported by the entry point index.d.ts
-//
-// @public (undocumented)
-export const generateSchemaLaws: (lawFilePath: string, srcDir: string, runs?: Readonly<Record<string, number>>) => LawSuiteSource;
 
 // @public (undocumented)
-export const inlineSchemaTests: (options?: InlineSchemaTestsOptions) => Plugin_2;
+export const inlineSchemaTests: (options: InlineSchemaTestsOptions) => Plugin_2;
 
 // @public
 export type InlineSchemaTestsOptions = {
-    dir?: string;
-    project?: never;
-    runs?: Readonly<Record<string, number>>;
-    shards?: undefined;
-} | {
     dir?: string;
     project?: string;
     runs?: Readonly<Record<string, number>>;
     shards: number;
 };
-
-// @public (undocumented)
-export const LAW_FILE_BASENAME: 'schema-laws.test.ts';
 
 // (No @packageDocumentation comment for this package)
 

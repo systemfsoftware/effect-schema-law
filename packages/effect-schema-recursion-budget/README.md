@@ -49,7 +49,7 @@ export default defineConfig({ plugins: [recursionBudgetTransform()] })
 
 Then pass the recursive schema to `recursionLaws` from [`@systemfsoftware/effect-schema-law`](https://github.com/systemfsoftware/effect-schema-law/tree/main/packages/effect-schema-law) so its generation laws check the declared ceiling.
 
-If you already use [`@systemfsoftware/effect-schema-vite`](https://github.com/systemfsoftware/effect-schema-law/tree/main/packages/effect-schema-vite), `inlineSchemaTests()` composes this transform; you do not need to register it separately.
+If you already use [`@systemfsoftware/effect-schema-vite`](https://github.com/systemfsoftware/effect-schema-law/tree/main/packages/effect-schema-vite), `inlineSchemaTests({ shards })` composes this transform; you do not need to register it separately.
 
 ## What materializes the budget
 
