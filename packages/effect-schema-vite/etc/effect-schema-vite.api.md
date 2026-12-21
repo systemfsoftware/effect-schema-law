@@ -16,14 +16,19 @@ export const generateSchemaLaws: (lawFilePath: string, srcDir: string, runs?: Re
 export const inlineSchemaTests: (options?: InlineSchemaTestsOptions) => Plugin_2;
 
 // @public
-export interface InlineSchemaTestsOptions {
-    // (undocumented)
+export type InlineSchemaTestsOptions = {
     dir?: string;
-    // (undocumented)
+    project?: never;
     runs?: Readonly<Record<string, number>>;
-}
+    shards?: undefined;
+} | {
+    dir?: string;
+    project?: string;
+    runs?: Readonly<Record<string, number>>;
+    shards: number;
+};
 
-// @public
+// @public (undocumented)
 export const LAW_FILE_BASENAME: 'schema-laws.test.ts';
 
 // (No @packageDocumentation comment for this package)
