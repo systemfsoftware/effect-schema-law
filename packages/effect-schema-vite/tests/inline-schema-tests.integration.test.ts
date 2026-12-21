@@ -373,6 +373,10 @@ writeFileSync(
   "import { expect, test } from 'vitest'\n\ntest('integration owns itself', () => { expect(1).toBe(1) })\n",
 )
 const SHARDED_RELATED = makeRuntimePackage(SHARDED_FILES)
+const SHARDED_DUPLICATES = makeRuntimePackage({
+  'one.schema.ts': schemaNamed('Same'),
+  'two.schema.ts': schemaNamed('Same'),
+})
 const SHARDED_STALE_FILES = {
   'alpha.schema.ts': schemaNamed('Alpha'),
   'beta.schema.ts': schemaNamed('Beta'),
@@ -474,6 +478,7 @@ afterAll(() => {
       SHARDED_ROOT,
       SHARDED_PROJECTS,
       SHARDED_RELATED,
+      SHARDED_DUPLICATES,
       SINGLE_RUNTIME,
       ...TRACKED_ROOTS,
     ]
@@ -854,6 +859,36 @@ Feature('Generating codec laws for every schema a package exports').body(({ scen
           ok: s.result.run.ok,
         }).toEqual({ expectedCount: 1, expectedShard, files: expectedShard, ok: true })
       }),
+    ),
+  )
+
+  scenario(
+    'Duplicate exported names land in separate shards with their module-qualified labels',
+    { live: 'real Vitest runs execute generated shards for duplicate schema names on disk' },
+    Gherkin.Do.pipe(
+      Given('a package with two schema modules exporting the same name')(
+        'pkg',
+        () => Effect.succeed(SHARDED_DUPLICATES),
+      ),
+      When('the package runs its laws as two shards')(
+        'result',
+        (s) =>
+          Effect.promise(async () => {
+            const run = await shardedRunOf(s.pkg, 2, { cliProject: 'test', project: 'test' })
+            return { files: shardFilesIn(s.pkg), run }
+          }),
+      ),
+      Then('each same-named schema keeps a distinct module-qualified label in its own shard')((s, expect) =>
+        expect({
+          labels: [...s.result.files.values()].flatMap((code) => titlesIn(code)).sort(),
+          moduleCount: s.result.run.modules.length,
+          ok: s.result.run.ok,
+        }).toEqual({
+          labels: ['Same (./one.schema)', 'Same (./two.schema)'],
+          moduleCount: 2,
+          ok: true,
+        })
+      ),
     ),
   )
 
