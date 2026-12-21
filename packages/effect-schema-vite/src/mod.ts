@@ -19,11 +19,16 @@ import {
   shardFileName,
 } from './schema-shards.js'
 
-/** @since 0.1.0 */
+/**
+ * Options for {@link inlineSchemaTests}.
+ *
+ * @since 0.1.0
+ */
 export type InlineSchemaTestsOptions = {
   dir?: string
   project?: string
   runs?: Readonly<Record<string, number>>
+  /** Number of generated shard files. Must be an integer of at least 2. */
   shards: number
 }
 
@@ -37,23 +42,23 @@ const isGeneratedShard = (id: string): boolean => {
   return normalized.includes(`${GENERATED_DIRECTORY_NAME}/`) && SHARD_FILE_NAME.test(basename(normalized))
 }
 
-const isUncacheableLawFile = (id: string): boolean => isGeneratedShard(id)
-
 const lawFileCacheKey = ({ id }: Pick<CacheKeyIdGeneratorContext, 'id'>): false | undefined =>
-  isUncacheableLawFile(id) ? false : undefined
+  isGeneratedShard(id) ? false : undefined
 
 const defaultDir = (dir: string | undefined): string => {
   if (dir !== undefined) return dir
   return 'src'
 }
 
-const resolveTargetDir = (options: InlineSchemaTestsOptions): string => defaultDir(options.dir)
-
 const isValidShardCount = (shards: number): boolean => Number.isInteger(shards) && shards >= 2
 
 const assertShardCount = (shards: number): number => {
   if (isValidShardCount(shards)) return shards
-  throw new Error('inlineSchemaTests: `shards` must be an integer of at least 2')
+  throw new Error(
+    `inlineSchemaTests: \`shards\` must be an integer of at least 2 (received ${
+      String(shards)
+    }). Example: inlineSchemaTests({ shards: 16 })`,
+  )
 }
 
 const generatedDirectoryFor = (targetDir: string, rootDir: string): string =>
@@ -243,6 +248,9 @@ const isVitestServe = (env: ConfigEnv): boolean => env.command === 'serve' && en
 const isVitestTestRun = (env: ConfigEnv): boolean => process.env['VITEST'] === 'true' && isVitestServe(env)
 
 export const inlineSchemaTests = (options: InlineSchemaTestsOptions): Plugin => {
+  if (!isObject(options)) {
+    throw new Error('inlineSchemaTests: options are required. Example: inlineSchemaTests({ shards: 16 })')
+  }
   const runBudgets = options.runs
   const projectName = options.project
   const shardCount = assertShardCount(options.shards)
@@ -260,7 +268,7 @@ export const inlineSchemaTests = (options: InlineSchemaTestsOptions): Plugin => 
     async config(cfg, env) {
       if (!isVitestTestRun(env)) return
       const root = rootOf(cfg)
-      const targetDir = resolve(root, resolveTargetDir(options))
+      const targetDir = resolve(root, defaultDir(options.dir))
       const generatedDir = generatedDirectoryFor(targetDir, root)
       await materializeShards(generatedDir, targetDir, root, shardCount, runBudgets)
       appendGeneratedInclude(cfg, projectName, generatedGlobFor(root, generatedDir))
