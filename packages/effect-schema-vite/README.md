@@ -18,18 +18,11 @@ import { inlineSchemaTests } from '@systemfsoftware/effect-schema-vite'
 import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
-  plugins: [inlineSchemaTests()],
+  plugins: [inlineSchemaTests({ shards: 16 })],
 })
 ```
 
-Create the law suite file with a placeholder export:
-
-```ts
-// src/schema-laws.test.ts
-export {}
-```
-
-During a Vite transform, `inlineSchemaTests()` discovers exported Effect schemas under `src/` and rewrites `src/schema-laws.test.ts` with imports and calls for `@systemfsoftware/effect-schema-law`:
+`shards` is required and must be an integer of at least 2. During Vitest configuration, `inlineSchemaTests` discovers exported Effect schemas under `src/` and writes real `schema-laws.generated/shard-NN.test.ts` files with imports and calls for `@systemfsoftware/effect-schema-law`:
 
 ```ts
 // An exported schema the plugin discovers
@@ -39,11 +32,11 @@ import { Schema as S } from 'effect'
 export const Email = S.String.pipe(S.brand('Email'))
 ```
 
-The generated suite registers `ruleOfSchemas(...)` and `recursionLaws(...)` for every discovered schema. Vitest then runs those property tests like any other test file. The generated body imports each schema under a unique local alias, so schemas with the same exported name in different modules keep their own laws.
+Each generated shard registers `ruleOfSchemas(...)` and `recursionLaws(...)` for its assigned schemas. Vitest then runs those property tests like any other test files. The generated bodies import each schema under a unique local alias, so schemas with the same exported name in different modules keep their own laws.
 
-## Sharded suites
+## Projects
 
-For larger packages, set `shards` to generate a deterministic set of shard files instead of rewriting one `schema-laws.test.ts`:
+When `test.projects` is configured, pass the project name that should run the generated shards:
 
 ```ts
 export default defineConfig({
@@ -59,13 +52,13 @@ export default defineConfig({
 
 The plugin writes `<source-parent>/schema-laws.generated/shard-NN.test.ts` during Vitest configuration (in the package root when `dir` is `src`, or in the root when `dir` is `.`), adds that directory's test glob to the selected project (or the root config when no projects are configured), and writes a `.gitignore` inside the generated directory. Schemas are assigned by a stable hash of their root-relative module path and export name, so runs with the same schemas produce the same partition regardless of file walk order. Requested shard count is capped at the number of discovered schemas, so no empty shard file is produced. Each shard is an ordinary test file with real imports, which keeps Vitest's related-file selection and mutation tooling working.
 
-In sharded mode the plugin does not rewrite or require `src/schema-laws.test.ts`; delete the old placeholder once the sharded files are in use. `project` is required when `test.projects` is configured, and names the project that should run the generated shards; it is only accepted together with `shards`.
+The plugin does not rewrite or require `src/schema-laws.test.ts`; delete the old placeholder if your package has one. `project` is required when `test.projects` is configured and names the project that should run the generated shards.
 
 ## What the plugin does
 
 - Walks the configured source directory recursively and finds exported schema declarations using `@systemfsoftware/effect-schema-discovery`.
-- In single-file mode, rewrites `schema-laws.test.ts` inside the source directory instead of creating a virtual module. In sharded mode, writes real `shard-NN.test.ts` files into `schema-laws.generated/`. Real paths keep Vitest's related-test discovery working.
-- Keeps rewritten law files and generated shards out of Vitest's file-system module cache, so adding or renaming a schema cannot replay a stale generated suite.
+- Writes real `shard-NN.test.ts` files into `schema-laws.generated/` from the `config` hook. Real paths keep Vitest's related-test discovery working.
+- Keeps generated shards out of Vitest's file-system module cache, so adding or renaming a schema cannot replay a stale generated suite.
 - Removes obsolete shard files when the discovered schema set shrinks.
 - Composes the recursion-budget transform, so `recursionBudget` annotations materialize the `toCodecArbitrary` hook they declare.
 - Leaves non-law modules alone, except for the recursion-budget transform when a module declares a `recursionBudget` annotation.
@@ -80,28 +73,25 @@ export default defineConfig({
     inlineSchemaTests({
       dir: 'packages/app/src',
       runs: { Email: 250 },
+      shards: 16,
     }),
   ],
 })
 ```
 
-| Option    | Type                               | Default | Description                                                                                                                                                            |
-| --------- | ---------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `dir`     | `string`                           | `'src'` | Source directory to scan, resolved relative to the Vite root. `.ts` files are walked recursively; `node_modules` and `.git` are skipped.                               |
-| `project` | `string`                           | —       | Name of the configured Vitest project that should run the generated shards when `shards` is set. Required when `test.projects` is configured.                          |
-| `runs`    | `Readonly<Record<string, number>>` | —       | Per-schema draw override passed to `ruleOfSchemas` for schemas whose exported name matches a key.                                                                      |
-| `shards`  | `number`                           | —       | Shard count, an integer of at least 2. When omitted, the plugin rewrites `<dir>/schema-laws.test.ts`; when set, it generates `schema-laws.generated/shard-NN.test.ts`. |
-
-In single-file mode the law file itself must exist at `<dir>/schema-laws.test.ts`. Its filename is exported as `LAW_FILE_BASENAME`.
+| Option    | Type                               | Default    | Description                                                                                                                              |
+| --------- | ---------------------------------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `dir`     | `string`                           | `'src'`    | Source directory to scan, resolved relative to the Vite root. `.ts` files are walked recursively; `node_modules` and `.git` are skipped. |
+| `project` | `string`                           | —          | Name of the configured Vitest project that should run the generated shards. Required when `test.projects` is configured.                 |
+| `runs`    | `Readonly<Record<string, number>>` | —          | Per-schema draw override passed to `ruleOfSchemas` for schemas whose exported name matches a key.                                        |
+| `shards`  | `number`                           | _required_ | Shard count, an integer of at least 2. The plugin always generates `schema-laws.generated/shard-NN.test.ts`.                             |
 
 ## API
 
-| Export                     | Signature                                                                                      | What it does                                                           |
-| -------------------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `inlineSchemaTests`        | `(options?: InlineSchemaTestsOptions) => Plugin`                                               | Vite/Vitest plugin factory.                                            |
-| `generateSchemaLaws`       | `(lawFilePath, srcDir, runs?) => LawSuiteSource`                                               | Builds the generated suite source for a law file and source directory. |
-| `LAW_FILE_BASENAME`        | `'schema-laws.test.ts'`                                                                        | The law file basename the single-file plugin rewrites.                 |
-| `InlineSchemaTestsOptions` | `{ dir?: string; runs?: Readonly<Record<string, number>>; shards?: number; project?: string }` | Plugin options; `project` requires `shards`.                           |
+| Export                     | Signature                                                                                     | What it does                          |
+| -------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------- |
+| `inlineSchemaTests`        | `(options: InlineSchemaTestsOptions) => Plugin`                                               | Vite/Vitest plugin factory.           |
+| `InlineSchemaTestsOptions` | `{ dir?: string; runs?: Readonly<Record<string, number>>; shards: number; project?: string }` | Plugin options; `shards` is required. |
 
 The plugin requires Vite `>5.0.0`. Schema discovery follows the same rules as [`@systemfsoftware/effect-schema-discovery`](https://github.com/systemfsoftware/effect-schema-law/tree/main/packages/effect-schema-discovery): schemas whose decoded values are errors, such as `TaggedError` classes, are not returned.
 

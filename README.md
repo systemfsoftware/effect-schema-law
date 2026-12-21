@@ -26,18 +26,11 @@ import { inlineSchemaTests } from '@systemfsoftware/effect-schema-vite'
 import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
-  plugins: [inlineSchemaTests()],
+  plugins: [inlineSchemaTests({ shards: 16 })],
 })
 ```
 
-Create the law suite file (the plugin rewrites its contents during Vite transform):
-
-```ts
-// src/schema-laws.test.ts
-export {}
-```
-
-With those three pieces in place, `inlineSchemaTests()` scans `src/` (configurable with the `dir` option) for exported Effect Schema declarations and rewrites `src/schema-laws.test.ts` with `ruleOfSchemas(...)` and `recursionLaws(...)` calls for every schema it finds. Vitest then runs those generated laws as ordinary tests. For larger packages, pass `shards: 16` to generate deterministic `schema-laws.generated/shard-NN.test.ts` files instead; see the [plugin README](packages/effect-schema-vite/README.md#sharded-suites). The same plugin materializes `recursionBudget` annotations for recursive schemas, so no second plugin is needed.
+`shards` is required. `inlineSchemaTests` scans `src/` (configurable with the `dir` option) for exported Effect Schema declarations and writes deterministic `schema-laws.generated/shard-NN.test.ts` files with `ruleOfSchemas(...)` and `recursionLaws(...)` calls for every schema it finds. Vitest then runs those generated laws as ordinary tests; see the [plugin README](packages/effect-schema-vite/README.md) for project and shard options. The same plugin materializes `recursionBudget` annotations for recursive schemas, so no second plugin is needed.
 
 An exported schema the plugin discovers:
 

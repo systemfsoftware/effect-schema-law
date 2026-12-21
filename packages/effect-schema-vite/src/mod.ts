@@ -1,4 +1,4 @@
-import { findExportedSchemas, type FoundSchema, quote } from '@systemfsoftware/effect-schema-discovery'
+import { findExportedSchemas, type FoundSchema } from '@systemfsoftware/effect-schema-discovery'
 import {
   RECURSION_BUDGET_RUNTIME_SPECIFIER,
   recursionBudgetTransform,
@@ -6,78 +6,30 @@ import {
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { ConfigEnv, Plugin, ResolvedConfig } from 'vite'
+import type { ConfigEnv, Plugin } from 'vite'
 import { configDefaults } from 'vitest/config'
 import type { CacheKeyIdGeneratorContext, VitestPluginContext } from 'vitest/node'
-import { LawSuiteSource } from './LawSuiteSource.schema.js'
 import {
-  budgetOf,
   buildNameCounts,
-  formatSpecifier,
   GENERATED_DIRECTORY_IGNORE,
   GENERATED_DIRECTORY_NAME,
-  optionsTextOf,
   partitionSchemas,
   renderShardSuite,
-  schemaLabelOf,
   SHARD_FILE_NAME,
   shardFileName,
 } from './schema-shards.js'
 
-/** @since 0.1.0 */
-export type InlineSchemaTestsOptions =
-  | {
-    dir?: string
-    project?: never
-    runs?: Readonly<Record<string, number>>
-    shards?: undefined
-  }
-  | {
-    dir?: string
-    project?: string
-    runs?: Readonly<Record<string, number>>
-    shards: number
-  }
-
-export const LAW_FILE_BASENAME = 'schema-laws.test.ts' as const
-
-export const generateSchemaLaws = (
-  lawFilePath: string,
-  srcDir: string,
-  runs?: Readonly<Record<string, number>>,
-): LawSuiteSource => {
-  const schemas = findExportedSchemas(srcDir)
-  if (schemas.length === 0) return LawSuiteSource.make('// no schemas found\nexport {}\n')
-
-  const baseDir = dirname(lawFilePath)
-  const nameCount = buildNameCounts(schemas)
-
-  return LawSuiteSource.make([
-    `import { recursionLaws, ruleOfSchemas } from '@systemfsoftware/effect-schema-law'`,
-    schemas.map((s, i) => `import { ${s.name} as schema_${i} } from ${quote(formatSpecifier(baseDir, s.filePath))}`)
-      .join('\n'),
-    '',
-    schemas
-      .map((s, i) => {
-        const spec = formatSpecifier(baseDir, s.filePath)
-        const count = nameCount.get(s.name) ?? 0
-        const label = schemaLabelOf(s, count, spec)
-        const options = optionsTextOf(budgetOf(runs, s.name))
-        return `ruleOfSchemas(${quote(label)}, schema_${i}${options})\nrecursionLaws(${quote(label)}, schema_${i})`
-      })
-      .join('\n'),
-  ].join('\n'))
-}
-
-const isLawTarget = (lawFile: string | undefined): boolean => {
-  if (lawFile === undefined) return false
-  return lawFile.endsWith(`/${LAW_FILE_BASENAME}`)
-}
-
-const targetLawFile = (id: string): string | undefined => {
-  const [lawFile] = id.split('?')
-  if (isLawTarget(lawFile)) return lawFile
-  return undefined
+/**
+ * Options for {@link inlineSchemaTests}.
+ *
+ * @since 0.1.0
+ */
+export type InlineSchemaTestsOptions = {
+  dir?: string
+  project?: string
+  runs?: Readonly<Record<string, number>>
+  /** Number of generated shard files. Must be an integer of at least 2. */
+  shards: number
 }
 
 const normalizedPathOf = (id: string): string => {
@@ -90,18 +42,11 @@ const isGeneratedShard = (id: string): boolean => {
   return normalized.includes(`${GENERATED_DIRECTORY_NAME}/`) && SHARD_FILE_NAME.test(basename(normalized))
 }
 
-const isUncacheableLawFile = (id: string): boolean => targetLawFile(id) !== undefined || isGeneratedShard(id)
-
 const lawFileCacheKey = ({ id }: Pick<CacheKeyIdGeneratorContext, 'id'>): false | undefined =>
-  isUncacheableLawFile(id) ? false : undefined
+  isGeneratedShard(id) ? false : undefined
 
 const defaultDir = (dir: string | undefined): string => {
   if (dir !== undefined) return dir
-  return 'src'
-}
-
-const resolveTargetDir = (options: InlineSchemaTestsOptions | undefined): string => {
-  if (options !== undefined) return defaultDir(options.dir)
   return 'src'
 }
 
@@ -109,11 +54,12 @@ const isValidShardCount = (shards: number): boolean => Number.isInteger(shards) 
 
 const assertShardCount = (shards: number): number => {
   if (isValidShardCount(shards)) return shards
-  throw new Error('inlineSchemaTests: `shards` must be an integer of at least 2')
+  throw new Error(
+    `inlineSchemaTests: \`shards\` must be an integer of at least 2 (received ${
+      String(shards)
+    }). Example: inlineSchemaTests({ shards: 16 })`,
+  )
 }
-
-const resolveShardCount = (shards: number | undefined): number | undefined =>
-  shards === undefined ? undefined : assertShardCount(shards)
 
 const generatedDirectoryFor = (targetDir: string, rootDir: string): string =>
   targetDir === rootDir ? join(targetDir, GENERATED_DIRECTORY_NAME) : join(dirname(targetDir), GENERATED_DIRECTORY_NAME)
@@ -299,24 +245,16 @@ const rootOf = (cfg: InlineTestContainer): string => resolveUnder(baseRootOf(cfg
 
 const isVitestServe = (env: ConfigEnv): boolean => env.command === 'serve' && env.mode === 'test'
 
-const isShardedVitestProcess = (shardCount: number | undefined): shardCount is number =>
-  shardCount !== undefined && process.env['VITEST'] === 'true'
+const isVitestTestRun = (env: ConfigEnv): boolean => process.env['VITEST'] === 'true' && isVitestServe(env)
 
-const isVitestTestRun = (
-  shardCount: number | undefined,
-  env: ConfigEnv,
-): shardCount is number => isShardedVitestProcess(shardCount) && isVitestServe(env)
-
-const legacyLawTargetOf = (id: string, sharded: boolean): string | undefined => sharded ? undefined : targetLawFile(id)
-
-export const inlineSchemaTests = (options?: InlineSchemaTestsOptions): Plugin => {
-  const resolved = options ?? {}
-  const runBudgets = resolved.runs
-  const projectName = resolved.project
-  const shardCount = resolveShardCount(resolved.shards)
-  const sharded = shardCount !== undefined
+export const inlineSchemaTests = (options: InlineSchemaTestsOptions): Plugin => {
+  if (!isObject(options)) {
+    throw new Error('inlineSchemaTests: options are required. Example: inlineSchemaTests({ shards: 16 })')
+  }
+  const runBudgets = options.runs
+  const projectName = options.project
+  const shardCount = assertShardCount(options.shards)
   const budgets = recursionBudgetTransform()
-  let config: ResolvedConfig
 
   return {
     name: '@systemfsoftware/schema-laws',
@@ -328,16 +266,12 @@ export const inlineSchemaTests = (options?: InlineSchemaTestsOptions): Plugin =>
     },
 
     async config(cfg, env) {
-      if (!isVitestTestRun(shardCount, env)) return
+      if (!isVitestTestRun(env)) return
       const root = rootOf(cfg)
-      const targetDir = resolve(root, resolveTargetDir(options))
+      const targetDir = resolve(root, defaultDir(options.dir))
       const generatedDir = generatedDirectoryFor(targetDir, root)
       await materializeShards(generatedDir, targetDir, root, shardCount, runBudgets)
       appendGeneratedInclude(cfg, projectName, generatedGlobFor(root, generatedDir))
-    },
-
-    configResolved(c) {
-      config = c
     },
 
     configureVitest(context: VitestPluginContext) {
@@ -345,9 +279,7 @@ export const inlineSchemaTests = (options?: InlineSchemaTestsOptions): Plugin =>
     },
 
     transform(code, id) {
-      const lawFile = legacyLawTargetOf(id, sharded)
-      if (lawFile === undefined) return budgets.transform(code, id)
-      return generateSchemaLaws(lawFile, resolve(config.root, resolveTargetDir(options)), runBudgets)
+      return budgets.transform(code, id)
     },
   }
 }
