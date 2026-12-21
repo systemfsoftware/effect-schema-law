@@ -14,18 +14,18 @@ catalog:
   oxc-parser: ^0.163.0
   rimraf: ^6.1.5
   tsdown: ^0.23.10
-  typescript: ^7.0.2
+  typescript: ^7.1.2
   vite: ^8.4.4
   vitest: ^5.1.2
-  "@effect/tsgo": 0.78.0
+  "@effect/tsgo": 0.79.0
 catalogMode: prefer
 catalogs:
   peers:
     effect: ^4.2.1
   oxlint:
-    "@oxlint/plugins": ~1.97.0
-    oxlint: ~1.97.0
-    oxlint-tsgolint: 7.0.2009
+    "@oxlint/plugins": ~1.98.0
+    oxlint: ~1.98.0
+    oxlint-tsgolint: 7.1.2000
   typescript-api:
     typescript: ~7.0.2
 minimumReleaseAge: 4320
