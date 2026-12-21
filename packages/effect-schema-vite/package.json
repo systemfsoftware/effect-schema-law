@@ -77,10 +77,10 @@
     "vitest": "catalog:"
   },
   "peerDependencies": {
-    "@systemfsoftware/effect-schema-law": "workspace:*",
+    "@systemfsoftware/effect-schema-law": "^6.2.3",
     "effect": "catalog:peers",
     "vite": ">5.0.0",
-    "vitest": "catalog:"
+    "vitest": "^5.1.0"
   },
   "publishConfig": {
     "access": "public",
