@@ -239,15 +239,38 @@ interface ShardedRun {
   readonly titles: readonly string[]
 }
 
+interface ShardedRunOptions {
+  readonly cliProject?: string
+  readonly inheritedProject?: boolean
+  readonly project?: string
+  readonly projects?: boolean
+  readonly related?: string | string[]
+  readonly rootInclude?: readonly string[]
+}
+
+const projectConfigOf = (options: ShardedRunOptions) => {
+  if (options.inheritedProject === true) {
+    return {
+      include: [...(options.rootInclude ?? [])],
+      projects: [
+        { extends: true, test: { name: 'test' } },
+        { extends: true, test: { name: 'integration', include: ['tests/**/*.integration.test.ts'] } },
+      ],
+    }
+  }
+  if (options.projects === false) return { include: [] }
+  return {
+    projects: [
+      { extends: true, test: { name: 'test', include: [] } },
+      { extends: true, test: { name: 'integration', include: ['tests/**/*.integration.test.ts'] } },
+    ],
+  }
+}
+
 const shardedRunOf = async (
   root: string,
   shards: number,
-  options: {
-    readonly cliProject?: string
-    readonly project?: string
-    readonly projects?: boolean
-    readonly related?: string | string[]
-  } = {},
+  options: ShardedRunOptions = {},
 ): Promise<ShardedRun> => {
   const exitCode = process.exitCode
   const cliProject = options.cliProject
@@ -263,14 +286,7 @@ const shardedRunOf = async (
       reporters: [],
       fsModuleCache: true,
       fsModuleCachePath: join(root, '.vitest-cache'),
-      ...(options.projects === false
-        ? { include: [] }
-        : {
-          projects: [
-            { extends: true, test: { name: 'test', include: [] } },
-            { extends: true, test: { name: 'integration', include: ['tests/**/*.integration.test.ts'] } },
-          ],
-        }),
+      ...projectConfigOf(options),
       ...(cliProject === undefined ? {} : { project: cliProject }),
       ...(related === undefined ? {} : { related }),
     },
@@ -642,6 +658,7 @@ Feature('Generating codec laws for every schema a package exports').body(({ scen
             return {
               files: { first: shardFilesIn(s.pkgs.first), second: shardFilesIn(s.pkgs.second) },
               first,
+              marker: readFileSync(join(s.pkgs.first, SHARDS_DIRECTORY, '.gitignore'), 'utf8'),
               second,
             }
           }),
@@ -659,10 +676,16 @@ Feature('Generating codec laws for every schema a package exports').body(({ scen
         const allTitles = perShard.flatMap((shard) => shard.titles)
         return expect({
           contentsEqual: first.every(([name, code]) => code === s.runs.files.second.get(name)),
+          executedFiles: s.runs.first.modules.map((module) => module.file).sort().join(','),
+          executedModuleCount: s.runs.first.modules.length,
+          executedTitlesCover: SHARDED_SCHEMAS.every((name) =>
+            s.runs.first.titles.some((title) => title.includes(name))
+          ),
           fileNamesEqual: first.map(([name]) => name).join(',') === second.map(([name]) => name).join(','),
           firstOk: s.runs.first.ok,
           lawCallCount: perShard.reduce((total, shard) => total + shard.calls.length, 0),
           lawKinds: [...new Set(perShard.flatMap((shard) => shard.calls))].sort(),
+          marker: s.runs.marker,
           nonEmpty: perShard.every((shard) => shard.titles.length > 0),
           parseErrors: perShard.flatMap((shard) => shard.errors),
           secondOk: s.runs.second.ok,
@@ -672,10 +695,15 @@ Feature('Generating codec laws for every schema a package exports').body(({ scen
             [...allTitles].sort().join(',') === [...SHARDED_SCHEMAS].sort().join(','),
         }).toEqual({
           contentsEqual: true,
+          executedFiles:
+            'schema-laws.generated/shard-00.test.ts,schema-laws.generated/shard-01.test.ts,schema-laws.generated/shard-02.test.ts',
+          executedModuleCount: 3,
+          executedTitlesCover: true,
           fileNamesEqual: true,
           firstOk: true,
           lawCallCount: SHARDED_SCHEMAS.length * 2,
           lawKinds: ['recursionLaws', 'ruleOfSchemas'],
+          marker: '*\n',
           nonEmpty: true,
           parseErrors: [],
           secondOk: true,
@@ -691,7 +719,7 @@ Feature('Generating codec laws for every schema a package exports').body(({ scen
     'A package with fewer exports than requested shards gets no empty shard and its old law file stays untouched',
     { live: 'real Vitest runs execute the generated shard files on disk' },
     Gherkin.Do.pipe(
-      Given('a package exporting two schemas and carrying an existing monolithic law file')(
+      Given('a package exporting five schemas and carrying an existing monolithic law file')(
         'pkg',
         () => Effect.succeed(SHARDED_FEW),
       ),
@@ -709,11 +737,25 @@ Feature('Generating codec laws for every schema a package exports').body(({ scen
       ),
       Then('only non-empty shards exist, both run, and the old law file is untouched')((s, expect) =>
         expect({
+          executedFiles: s.result.run.modules.map((module) => module.file).sort().join(','),
+          executedModuleCount: s.result.run.modules.length,
+          executedTitlesCover: ['Alpha', 'Beta', 'Gamma', 'Delta', 'Epsilon'].every((name) =>
+            s.result.run.titles.some((title) => title.includes(name))
+          ),
           legacy: s.result.legacy,
           nonEmpty: [...s.result.files.values()].every((code) => titlesIn(code).length > 0),
           ok: s.result.run.ok,
           shardNames: [...s.result.files.keys()],
         }).toEqual({
+          executedFiles: [
+            'schema-laws.generated/shard-00.test.ts',
+            'schema-laws.generated/shard-01.test.ts',
+            'schema-laws.generated/shard-02.test.ts',
+            'schema-laws.generated/shard-03.test.ts',
+            'schema-laws.generated/shard-04.test.ts',
+          ].join(','),
+          executedModuleCount: 5,
+          executedTitlesCover: true,
           legacy: 'export {}\n',
           nonEmpty: true,
           ok: true,
@@ -739,7 +781,14 @@ Feature('Generating codec laws for every schema a package exports').body(({ scen
       ),
       When('Vitest runs both configured projects with the shard project selected')(
         'run',
-        (s) => Effect.promise(() => shardedRunOf(s.pkg, 2, { project: 'test' })),
+        (s) =>
+          Effect.promise(() =>
+            shardedRunOf(s.pkg, 2, {
+              inheritedProject: true,
+              project: 'test',
+              rootInclude: ['src/**/*.property.test.ts', 'tests/**/*.unit.test.ts'],
+            })
+          ),
       ),
       Then('every generated shard runs under the test project and only the integration test runs under integration')(
         (s, expect) => {
@@ -751,6 +800,10 @@ Feature('Generating codec laws for every schema a package exports').body(({ scen
             integrationProjects: [...new Set(integration.map((module) => module.project))].sort(),
             integrationTests: integration.map((module) => module.file).sort(),
             ok: s.run.ok,
+            testProjectFiles: s.run.modules
+              .filter((module) => module.project === 'test')
+              .map((module) => module.file)
+              .sort(),
           }).toEqual({
             generatedProjects: ['test'],
             generatedShards: [
@@ -760,6 +813,10 @@ Feature('Generating codec laws for every schema a package exports').body(({ scen
             integrationProjects: ['integration'],
             integrationTests: ['tests/isolated.integration.test.ts'],
             ok: true,
+            testProjectFiles: [
+              `${SHARDS_DIRECTORY}/shard-00.test.ts`,
+              `${SHARDS_DIRECTORY}/shard-01.test.ts`,
+            ],
           })
         },
       ),
@@ -791,10 +848,11 @@ Feature('Generating codec laws for every schema a package exports').body(({ scen
           .filter(([, code]) => titlesIn(code).includes('Schema00'))
           .map(([name]) => `${SHARDS_DIRECTORY}/${name}`)
         return expect({
+          expectedCount: expectedShard.length,
           expectedShard,
           files: s.result.run.modules.map((module) => module.file).sort(),
           ok: s.result.run.ok,
-        }).toEqual({ expectedShard, files: expectedShard, ok: true })
+        }).toEqual({ expectedCount: 1, expectedShard, files: expectedShard, ok: true })
       }),
     ),
   )
@@ -813,20 +871,24 @@ Feature('Generating codec laws for every schema a package exports').body(({ scen
       ),
       Then('the second run removes the obsolete third shard and reports only the surviving fresh laws')(
         (s, expect) => {
-          const fresh = s.runs.second.titles.filter((title) => title.includes('Delta') || title.includes('Epsilon'))
+          const fresh = ['Delta', 'Epsilon'].every((name) => s.runs.second.titles.some((title) => title.includes(name)))
           const stale = s.runs.second.titles.filter((title) =>
             title.includes('Alpha') || title.includes('Beta') || title.includes('Gamma')
           )
           return expect({
             firstFiles: s.runs.firstFiles.length,
             firstOk: s.runs.first.ok,
-            freshTitles: fresh.length > 0,
+            firstTitlesPrimed: ['Alpha', 'Beta', 'Gamma', 'Delta'].every((name) =>
+              s.runs.first.titles.some((title) => title.includes(name))
+            ),
+            freshTitles: fresh,
             secondFiles: s.runs.secondFiles,
             secondOk: s.runs.second.ok,
             staleTitles: stale,
           }).toEqual({
             firstFiles: 3,
             firstOk: true,
+            firstTitlesPrimed: true,
             freshTitles: true,
             secondFiles: ['shard-00.test.ts', 'shard-01.test.ts'],
             secondOk: true,
@@ -896,11 +958,13 @@ Feature('Generating codec laws for every schema a package exports').body(({ scen
       Then('only the preserved ignore marker remains and no generated shard runs')((s, expect) =>
         expect({
           generatedShards: s.result.run.modules.filter((module) => module.file.includes(SHARDS_DIRECTORY)),
+          integrationRan: s.result.run.titles.some((title) => title.includes('stub')),
           marker: s.result.marker,
           ok: s.result.run.ok,
           remainingFiles: s.result.directories,
         }).toEqual({
           generatedShards: [],
+          integrationRan: true,
           marker: '# keep\n',
           ok: true,
           remainingFiles: ['.gitignore'],

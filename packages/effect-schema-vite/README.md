@@ -57,9 +57,9 @@ export default defineConfig({
 })
 ```
 
-The plugin writes `<root>/schema-laws.generated/shard-NN.test.ts` beside the configured source directory during Vitest configuration, adds that directory's test glob to the selected project (or the root config when no projects are configured), and writes a `.gitignore` inside the generated directory. Schemas are assigned by a stable hash of their root-relative module path and export name, so runs with the same schemas produce the same partition regardless of file walk order. Requested shard count is capped at the number of discovered schemas, so no empty shard file is produced. Each shard is an ordinary test file with real imports, which keeps Vitest's related-file selection and mutation tooling working.
+The plugin writes `<source-parent>/schema-laws.generated/shard-NN.test.ts` during Vitest configuration (in the package root when `dir` is `src`, or in the root when `dir` is `.`), adds that directory's test glob to the selected project (or the root config when no projects are configured), and writes a `.gitignore` inside the generated directory. Schemas are assigned by a stable hash of their root-relative module path and export name, so runs with the same schemas produce the same partition regardless of file walk order. Requested shard count is capped at the number of discovered schemas, so no empty shard file is produced. Each shard is an ordinary test file with real imports, which keeps Vitest's related-file selection and mutation tooling working.
 
-In sharded mode the plugin does not rewrite or require `src/schema-laws.test.ts`; delete the old placeholder once the sharded files are in use. `project` is required when `test.projects` is configured, and names the project that should run the generated shards.
+In sharded mode the plugin does not rewrite or require `src/schema-laws.test.ts`; delete the old placeholder once the sharded files are in use. `project` is required when `test.projects` is configured, and names the project that should run the generated shards; it is only accepted together with `shards`.
 
 ## What the plugin does
 
@@ -101,7 +101,7 @@ In single-file mode the law file itself must exist at `<dir>/schema-laws.test.ts
 | `inlineSchemaTests`        | `(options?: InlineSchemaTestsOptions) => Plugin`                                               | Vite/Vitest plugin factory.                                            |
 | `generateSchemaLaws`       | `(lawFilePath, srcDir, runs?) => LawSuiteSource`                                               | Builds the generated suite source for a law file and source directory. |
 | `LAW_FILE_BASENAME`        | `'schema-laws.test.ts'`                                                                        | The law file basename the single-file plugin rewrites.                 |
-| `InlineSchemaTestsOptions` | `{ dir?: string; project?: string; runs?: Readonly<Record<string, number>>; shards?: number }` | Plugin options.                                                        |
+| `InlineSchemaTestsOptions` | `{ dir?: string; runs?: Readonly<Record<string, number>>; shards?: number; project?: string }` | Plugin options; `project` requires `shards`.                           |
 
 The plugin requires Vite `>5.0.0`. Schema discovery follows the same rules as [`@systemfsoftware/effect-schema-discovery`](https://github.com/systemfsoftware/effect-schema-law/tree/main/packages/effect-schema-discovery): schemas whose decoded values are errors, such as `TaggedError` classes, are not returned.
 

@@ -87,8 +87,6 @@ export const renderShardSuite = (
   nameCount: ReadonlyMap<string, number>,
   runs?: Readonly<Record<string, number>>,
 ): LawSuiteSource => {
-  if (schemas.length === 0) return LawSuiteSource.make('// no schemas found\nexport {}\n')
-
   const importBaseDir = dirname(shardPath)
   const labelBaseDir = srcDir
   return LawSuiteSource.make([

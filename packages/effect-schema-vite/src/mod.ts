@@ -6,7 +6,7 @@ import {
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { Plugin, ResolvedConfig } from 'vite'
+import type { ConfigEnv, Plugin, ResolvedConfig } from 'vite'
 import { configDefaults } from 'vitest/config'
 import type { CacheKeyIdGeneratorContext, VitestPluginContext } from 'vitest/node'
 import { LawSuiteSource } from './LawSuiteSource.schema.js'
@@ -25,12 +25,19 @@ import {
 } from './schema-shards.js'
 
 /** @since 0.1.0 */
-export interface InlineSchemaTestsOptions {
-  dir?: string
-  project?: string
-  runs?: Readonly<Record<string, number>>
-  shards?: number
-}
+export type InlineSchemaTestsOptions =
+  | {
+    dir?: string
+    project?: never
+    runs?: Readonly<Record<string, number>>
+    shards?: undefined
+  }
+  | {
+    dir?: string
+    project?: string
+    runs?: Readonly<Record<string, number>>
+    shards: number
+  }
 
 export const LAW_FILE_BASENAME = 'schema-laws.test.ts' as const
 
@@ -80,7 +87,7 @@ const normalizedPathOf = (id: string): string => {
 
 const isGeneratedShard = (id: string): boolean => {
   const normalized = normalizedPathOf(id)
-  return normalized.includes(`/${GENERATED_DIRECTORY_NAME}/`) && SHARD_FILE_NAME.test(basename(normalized))
+  return normalized.includes(`${GENERATED_DIRECTORY_NAME}/`) && SHARD_FILE_NAME.test(basename(normalized))
 }
 
 const isUncacheableLawFile = (id: string): boolean => targetLawFile(id) !== undefined || isGeneratedShard(id)
@@ -108,7 +115,8 @@ const assertShardCount = (shards: number): number => {
 const resolveShardCount = (shards: number | undefined): number | undefined =>
   shards === undefined ? undefined : assertShardCount(shards)
 
-const generatedDirectoryFor = (targetDir: string): string => join(dirname(targetDir), GENERATED_DIRECTORY_NAME)
+const generatedDirectoryFor = (targetDir: string, rootDir: string): string =>
+  targetDir === rootDir ? join(targetDir, GENERATED_DIRECTORY_NAME) : join(dirname(targetDir), GENERATED_DIRECTORY_NAME)
 
 const generatedGlobFor = (rootDir: string, generatedDir: string): string => {
   const rel = relative(rootDir, generatedDir).split(sep).join('/')
@@ -123,6 +131,7 @@ interface InlineTestConfig {
 }
 
 interface InlineProjectConfig {
+  extends?: unknown
   test?: InlineTestConfig
 }
 
@@ -133,7 +142,7 @@ interface InlineTestContainer {
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 
-const isInlineProject = (value: unknown): value is InlineProjectConfig => isObject(value) && 'test' in value
+const isInlineProject = (value: unknown): value is InlineProjectConfig => isObject(value) && isObject(value['test'])
 
 const projectNameOf = (project: InlineProjectConfig): unknown => project.test?.name
 
@@ -157,10 +166,23 @@ const testOf = (container: InlineTestContainer): InlineTestConfig => {
 const appendUnique = (include: readonly string[], glob: string): string[] =>
   include.includes(glob) ? [...include] : [...include, glob]
 
-const addGlobToTest = (test: InlineTestConfig, glob: string): void => {
-  const current = test.include ?? [...configDefaults.include]
-  test.include = appendUnique(current, glob)
+const appendGlob = (include: readonly string[] | undefined, glob: string): string[] =>
+  include === undefined ? [...configDefaults.include, glob] : appendUnique(include, glob)
+
+const projectIncludeOf = (project: InlineProjectConfig): readonly string[] | undefined => project.test?.include
+
+const rootIncludeOf = (cfg: InlineTestContainer): readonly string[] | undefined => cfg.test?.include
+
+const inheritedProjectIncludeOf = (
+  cfg: InlineTestContainer,
+  project: InlineProjectConfig,
+): readonly string[] | undefined => {
+  if (project.extends === true) return rootIncludeOf(cfg)
+  return undefined
 }
+
+const inheritedIncludeOf = (cfg: InlineTestContainer, project: InlineProjectConfig): readonly string[] | undefined =>
+  projectIncludeOf(project) ?? inheritedProjectIncludeOf(cfg, project)
 
 const projectsOf = (cfg: InlineTestContainer): readonly unknown[] | undefined => cfg.test?.projects
 
@@ -169,14 +191,15 @@ const appendProjectInclude = (cfg: InlineTestContainer, projectName: string, glo
   if (!Array.isArray(projects)) {
     throw new Error('inlineSchemaTests: `project` requires a config with test.projects')
   }
-  addGlobToTest(testOf(requireProject(projects, projectName)), glob)
+  const project = requireProject(projects, projectName)
+  testOf(project).include = appendGlob(inheritedIncludeOf(cfg, project), glob)
 }
 
 const appendRootInclude = (cfg: InlineTestContainer, projectsConfigured: boolean, glob: string): void => {
   if (projectsConfigured) {
     throw new Error('inlineSchemaTests: `project` is required when `test.projects` is configured')
   }
-  addGlobToTest(testOf(cfg), glob)
+  testOf(cfg).include = appendGlob(rootIncludeOf(cfg), glob)
 }
 
 const appendGeneratedInclude = (
@@ -267,12 +290,22 @@ const materializeShards = async (
 
 const testRootOf = (cfg: InlineTestContainer): string | undefined => cfg.test?.root
 
-const configuredRootOf = (cfg: InlineTestContainer): string | undefined => testRootOf(cfg) ?? cfg.root
+const baseRootOf = (cfgRoot: string | undefined): string => resolve(cfgRoot ?? process.cwd())
 
-const rootOf = (cfg: InlineTestContainer): string => resolve(configuredRootOf(cfg) ?? process.cwd())
+const resolveUnder = (base: string, child: string | undefined): string =>
+  child === undefined ? base : resolve(base, child)
 
-const isVitestTestRun = (shardCount: number | undefined): shardCount is number =>
+const rootOf = (cfg: InlineTestContainer): string => resolveUnder(baseRootOf(cfg.root), testRootOf(cfg))
+
+const isVitestServe = (env: ConfigEnv): boolean => env.command === 'serve' && env.mode === 'test'
+
+const isShardedVitestProcess = (shardCount: number | undefined): shardCount is number =>
   shardCount !== undefined && process.env['VITEST'] === 'true'
+
+const isVitestTestRun = (
+  shardCount: number | undefined,
+  env: ConfigEnv,
+): shardCount is number => isShardedVitestProcess(shardCount) && isVitestServe(env)
 
 const legacyLawTargetOf = (id: string, sharded: boolean): string | undefined => sharded ? undefined : targetLawFile(id)
 
@@ -294,11 +327,11 @@ export const inlineSchemaTests = (options?: InlineSchemaTestsOptions): Plugin =>
       return fileURLToPath(import.meta.resolve(RECURSION_BUDGET_RUNTIME_SPECIFIER))
     },
 
-    async config(cfg) {
-      if (!isVitestTestRun(shardCount)) return
+    async config(cfg, env) {
+      if (!isVitestTestRun(shardCount, env)) return
       const root = rootOf(cfg)
       const targetDir = resolve(root, resolveTargetDir(options))
-      const generatedDir = generatedDirectoryFor(targetDir)
+      const generatedDir = generatedDirectoryFor(targetDir, root)
       await materializeShards(generatedDir, targetDir, root, shardCount, runBudgets)
       appendGeneratedInclude(cfg, projectName, generatedGlobFor(root, generatedDir))
     },
