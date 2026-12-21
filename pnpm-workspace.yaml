@@ -23,9 +23,9 @@ catalogs:
   peers:
     effect: ^4.2.1
   oxlint:
-    "@oxlint/plugins": ~1.97.0
-    oxlint: ~1.97.0
-    oxlint-tsgolint: 7.0.2009
+    "@oxlint/plugins": ~1.98.0
+    oxlint: ~1.98.0
+    oxlint-tsgolint: 7.1.2000
   typescript-api:
     typescript: ~7.0.2
 minimumReleaseAge: 4320
