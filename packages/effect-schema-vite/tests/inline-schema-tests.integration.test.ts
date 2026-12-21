@@ -17,8 +17,16 @@ import { parseSync } from 'oxc-parser'
 import { createServer } from 'vite'
 import { startVitest } from 'vitest/node'
 
+import { findExportedSchemas } from '@systemfsoftware/effect-schema-discovery'
 import { RECURSION_BUDGET_RUNTIME_SPECIFIER } from '@systemfsoftware/effect-schema-recursion-budget'
-import { generateSchemaLaws, inlineSchemaTests, LAW_FILE_BASENAME } from '@systemfsoftware/effect-schema-vite'
+import { inlineSchemaTests } from '@systemfsoftware/effect-schema-vite'
+import {
+  buildNameCounts,
+  GENERATED_DIRECTORY_NAME,
+  partitionSchemas,
+  renderShardSuite,
+  shardFileName,
+} from '../src/schema-shards.js'
 
 const LAW_PKG = '@systemfsoftware/effect-schema-law'
 const SHARDS_DIRECTORY = 'schema-laws.generated'
@@ -48,8 +56,18 @@ const makePackage = (prefix: string, files: Record<string, string>): string => {
   return root
 }
 
-const lawSuiteFor = (root: string): string =>
-  generateSchemaLaws(join(root, 'src', LAW_FILE_BASENAME), join(root, 'src'))
+const lawSuiteFor = (root: string): string => {
+  const srcDir = join(root, 'src')
+  const schemas = findExportedSchemas(srcDir)
+  const [bucket] = partitionSchemas(schemas, root, 1)
+  if (bucket === undefined) return ''
+  return renderShardSuite(
+    join(srcDir, GENERATED_DIRECTORY_NAME, shardFileName(0)),
+    srcDir,
+    bucket,
+    buildNameCounts(schemas),
+  )
+}
 
 /**
  * Title of every emitted law pair, mapped to the module specifier its bound
@@ -74,11 +92,11 @@ const lawsIn = (code: string): ReadonlyMap<string, string> => {
 const NESTED = makePackage('schema-laws-', { 'nested/schemas.ts': MIXED_DECLARATIONS })
 
 const NESTED_LAW_BINDINGS = {
-  StructConst: './nested/schemas',
-  PipedFromMember: './nested/schemas',
-  PipedFromCall: './nested/schemas',
-  DataClass: './nested/schemas',
-  TaggedData: './nested/schemas',
+  StructConst: '../nested/schemas',
+  PipedFromMember: '../nested/schemas',
+  PipedFromCall: '../nested/schemas',
+  DataClass: '../nested/schemas',
+  TaggedData: '../nested/schemas',
 }
 
 const recursionLawsIn = (code: string): ReadonlyMap<string, string> => {
@@ -131,7 +149,7 @@ const drivenByPlugin = async (
     logLevel: 'silent',
     optimizeDeps: { noDiscovery: true, include: [] },
     server: { middlewareMode: true },
-    plugins: [inlineSchemaTests()],
+    plugins: [inlineSchemaTests({ shards: 2 })],
   })
   try {
     const transformed = await server.transformRequest('/src/recursive.schema.ts')
@@ -184,48 +202,11 @@ const makeRuntimePackage = (files: Record<string, string>): string => {
   for (const [relativePath, contents] of Object.entries(files)) {
     writeFileSync(join(root, 'src', relativePath), contents)
   }
-  writeFileSync(join(root, 'src', LAW_FILE_BASENAME), 'export {}\n')
   return root
 }
 
 const schemaNamed = (name: string): string =>
   `import { Schema } from 'effect'\n\nexport const ${name} = Schema.Struct({ x: Schema.String })\n`
-
-/** One real Vitest run of the package's law file, its module cache kept on disk between runs. */
-const lawRunOf = async (root: string): Promise<{ readonly state: string; readonly titles: readonly string[] }> => {
-  const exitCode = process.exitCode
-  const vitest = await startVitest(
-    'test',
-    [],
-    {
-      root,
-      config: false,
-      watch: false,
-      reporters: [],
-      include: [`src/${LAW_FILE_BASENAME}`],
-      fsModuleCache: true,
-      fsModuleCachePath: join(root, '.vitest-cache'),
-    },
-    { plugins: [inlineSchemaTests()] },
-  )
-  try {
-    const modules = vitest.state.getTestModules()
-    return {
-      state: modules.map((module) => module.state()).join(','),
-      titles: modules.flatMap((module) => [...module.children.allTests()].map((test) => test.fullName)).sort(),
-    }
-  } finally {
-    await vitest.close()
-    process.exitCode = exitCode
-  }
-}
-
-const renamedBetweenRuns = async (root: string) => {
-  const first = await lawRunOf(root)
-  writeFileSync(join(root, 'src', 'renamed.schema.ts'), schemaNamed('Second'))
-  const second = await lawRunOf(root)
-  return { first, second }
-}
 
 interface ShardedModule {
   readonly file: string
@@ -361,8 +342,6 @@ const SHARDED_ROOT = makeRuntimePackage({
   'a.schema.ts': schemaNamed('Alpha'),
   'b.schema.ts': schemaNamed('Beta'),
 })
-rmSync(join(SHARDED_ROOT, 'src', LAW_FILE_BASENAME))
-const SINGLE_RUNTIME = makeRuntimePackage({ 'money.schema.ts': schemaNamed('Money') })
 const SHARDED_PROJECTS = makeRuntimePackage({
   'a.schema.ts': schemaNamed('Alpha'),
   'b.schema.ts': schemaNamed('Beta'),
@@ -399,8 +378,6 @@ const shardedRenamedBetweenRuns = async (root: string) => {
   const second = await shardedRunOf(root, 3, { cliProject: 'test', project: 'test' })
   return { first, firstFiles, second, secondFiles: [...shardFilesIn(root).keys()] }
 }
-
-const RENAMED = makeRuntimePackage({ 'renamed.schema.ts': schemaNamed('First') })
 
 const RECURSIVE_RUNTIME = makeRuntimePackage({ 'recursive.schema.ts': RECURSIVE_SCHEMA })
 
@@ -469,7 +446,6 @@ afterAll(() => {
       SINGLE,
       RECURSIVE_RUNTIME,
       INFERRED,
-      RENAMED,
       SHARDED_A,
       SHARDED_B,
       SHARDED_FEW,
@@ -479,7 +455,6 @@ afterAll(() => {
       SHARDED_PROJECTS,
       SHARDED_RELATED,
       SHARDED_DUPLICATES,
-      SINGLE_RUNTIME,
       ...TRACKED_ROOTS,
     ]
   ) {
@@ -497,7 +472,7 @@ Feature('Generating codec laws for every schema a package exports').body(({ scen
       When('the plugin generates that package\u2019s law suite')('code', (s) => Effect.sync(() => lawSuiteFor(s.pkg))),
       Then('the five data schemas each carry a law pair bound to a module that exists, and the error carries none')(
         (s, expect) => {
-          const lawFileDir = join(s.pkg, 'src')
+          const lawFileDir = join(s.pkg, 'src', GENERATED_DIRECTORY_NAME)
           const resolved = Object.fromEntries(
             [...lawsIn(s.code)].map(([title, module]) => [
               title,
@@ -528,10 +503,10 @@ Feature('Generating codec laws for every schema a package exports').body(({ scen
       )(
         (s, expect) =>
           expect(Object.fromEntries(lawsIn(s.code))).toEqual({
-            CurriedDeclaration: './inferred.schema',
-            HelperBuilt: './inferred.schema',
-            AnyPayload: './inferred.schema',
-            StructConst: './inferred.schema',
+            CurriedDeclaration: '../inferred.schema',
+            HelperBuilt: '../inferred.schema',
+            AnyPayload: '../inferred.schema',
+            StructConst: '../inferred.schema',
           }),
       ),
     ),
@@ -542,8 +517,8 @@ Feature('Generating codec laws for every schema a package exports').body(({ scen
     Gherkin.Do.pipe(
       Given('a package whose schemas all live one folder below its source root')('pkg', () => Effect.succeed(NESTED)),
       When('the plugin generates that package\u2019s law suite')('code', (s) => Effect.sync(() => lawSuiteFor(s.pkg))),
-      Then('the law binds the nested module by the path leading down to it from the law file')((s, expect) =>
-        expect(lawsIn(s.code).get('StructConst')).toBe('./nested/schemas')
+      Then('the law binds the nested module by the path leading down to it from the generated shard')((s, expect) =>
+        expect(lawsIn(s.code).get('StructConst')).toBe('../nested/schemas')
       ),
     ),
   )
@@ -555,8 +530,8 @@ Feature('Generating codec laws for every schema a package exports').body(({ scen
       When('the plugin generates that package\u2019s law suite')('code', (s) => Effect.sync(() => lawSuiteFor(s.pkg))),
       Then('each namesake is titled by the module that declares it and bound to that module alone')((s, expect) =>
         expect(Object.fromEntries(lawsIn(s.code))).toEqual({
-          'Money (./first/money.schema)': './first/money.schema',
-          'Money (./second/money.schema)': './second/money.schema',
+          'Money (./first/money.schema)': '../first/money.schema',
+          'Money (./second/money.schema)': '../second/money.schema',
         })
       ),
     ),
@@ -571,7 +546,7 @@ Feature('Generating codec laws for every schema a package exports').body(({ scen
       ),
       When('the plugin generates that package\u2019s law suite')('code', (s) => Effect.sync(() => lawSuiteFor(s.pkg))),
       Then('the generated suite parses and its title keeps the apostrophe in the folder name')((s, expect) =>
-        expect({ parseErrors: parseSync(LAW_FILE_BASENAME, s.code).errors, titles: titlesIn(s.code) }).toEqual({
+        expect({ parseErrors: parseSync('shard-00.test.ts', s.code).errors, titles: titlesIn(s.code) }).toEqual({
           parseErrors: [],
           titles: [String.raw`Money (./pat\'s-money/money.schema)`, 'Money (./plain-money/money.schema)'],
         })
@@ -580,11 +555,14 @@ Feature('Generating codec laws for every schema a package exports').body(({ scen
   )
 
   scenario(
-    'A package that exports no schemas at all earns an empty law suite',
+    'A package that exports no schemas at all produces no shard',
     Gherkin.Do.pipe(
       Given('a package whose source folder holds no schema at all')('pkg', () => Effect.succeed(BARE)),
-      When('the plugin generates that package’s law suite')('code', (s) => Effect.sync(() => lawSuiteFor(s.pkg))),
-      Then('the law suite is an empty module')((s, expect) => expect(s.code).toBe('// no schemas found\nexport {}\n')),
+      When('the plugin partitions that package’s schemas')(
+        'shards',
+        (s) => Effect.sync(() => partitionSchemas(findExportedSchemas(join(s.pkg, 'src')), s.pkg, 16)),
+      ),
+      Then('no shard is produced')((s, expect) => expect(s.shards).toEqual([])),
     ),
   )
 
@@ -596,7 +574,7 @@ Feature('Generating codec laws for every schema a package exports').body(({ scen
       Then('the suite calls both law kinds, importing them from the law package and nothing from vitest')((s, expect) =>
         expect({ calls: callsIn(s.code), imports: importsIn(s.code) }).toEqual({
           calls: ['ruleOfSchemas', 'recursionLaws'],
-          imports: [LAW_PKG, './money.schema'],
+          imports: [LAW_PKG, '../money.schema'],
         })
       ),
     ),
@@ -721,10 +699,10 @@ Feature('Generating codec laws for every schema a package exports').body(({ scen
   )
 
   scenario(
-    'A package with fewer exports than requested shards gets no empty shard and its old law file stays untouched',
+    'A package with fewer exports than requested shards gets no empty shard',
     { live: 'real Vitest runs execute the generated shard files on disk' },
     Gherkin.Do.pipe(
-      Given('a package exporting five schemas and carrying an existing monolithic law file')(
+      Given('a package exporting five schemas')(
         'pkg',
         () => Effect.succeed(SHARDED_FEW),
       ),
@@ -735,19 +713,17 @@ Feature('Generating codec laws for every schema a package exports').body(({ scen
             const run = await shardedRunOf(s.pkg, 16, { cliProject: 'test', project: 'test' })
             return {
               files: shardFilesIn(s.pkg),
-              legacy: readFileSync(join(s.pkg, 'src', LAW_FILE_BASENAME), 'utf8'),
               run,
             }
           }),
       ),
-      Then('only non-empty shards exist, both run, and the old law file is untouched')((s, expect) =>
+      Then('only non-empty shards exist and all run')((s, expect) =>
         expect({
           executedFiles: s.result.run.modules.map((module) => module.file).sort().join(','),
           executedModuleCount: s.result.run.modules.length,
           executedTitlesCover: ['Alpha', 'Beta', 'Gamma', 'Delta', 'Epsilon'].every((name) =>
             s.result.run.titles.some((title) => title.includes(name))
           ),
-          legacy: s.result.legacy,
           nonEmpty: [...s.result.files.values()].every((code) => titlesIn(code).length > 0),
           ok: s.result.run.ok,
           shardNames: [...s.result.files.keys()],
@@ -761,7 +737,6 @@ Feature('Generating codec laws for every schema a package exports').body(({ scen
           ].join(','),
           executedModuleCount: 5,
           executedTitlesCover: true,
-          legacy: 'export {}\n',
           nonEmpty: true,
           ok: true,
           shardNames: [
@@ -935,42 +910,6 @@ Feature('Generating codec laws for every schema a package exports').body(({ scen
   )
 
   scenario(
-    'Default single-file mode runs the law file and creates no generated shard directory',
-    { live: 'real Vitest runs the transformed law file on disk' },
-    Gherkin.Do.pipe(
-      Given('a package exporting one schema with no shard option configured')(
-        'pkg',
-        () => Effect.succeed(SINGLE_RUNTIME),
-      ),
-      When('Vitest runs its single law file')(
-        'result',
-        (s) =>
-          Effect.promise(async () => {
-            const run = await lawRunOf(s.pkg)
-            return {
-              legacy: readFileSync(join(s.pkg, 'src', LAW_FILE_BASENAME), 'utf8'),
-              run,
-              shardDir: existsSync(join(s.pkg, SHARDS_DIRECTORY)),
-            }
-          }),
-      ),
-      Then('the law file runs as before and no generated shard directory is created')((s, expect) =>
-        expect({
-          hasMoneyLaw: s.result.run.titles.some((title) => title.includes('Money')),
-          legacy: s.result.legacy,
-          shardDir: s.result.shardDir,
-          state: s.result.run.state,
-        }).toEqual({
-          hasMoneyLaw: true,
-          legacy: 'export {}\n',
-          shardDir: false,
-          state: 'passed',
-        })
-      ),
-    ),
-  )
-
-  scenario(
     'A sharded package with no exports removes stale shard files and preserves its ignore marker',
     { live: 'real Vitest runs the shard config hook over an existing generated directory' },
     Gherkin.Do.pipe(
@@ -1045,29 +984,6 @@ Feature('Generating codec laws for every schema a package exports').body(({ scen
       ),
       Then('startup fails naming the missing project')((s, expect) =>
         expect(s.error).toContain('inlineSchemaTests: project "missing" was not found in test.projects')
-      ),
-    ),
-  )
-
-  scenario(
-    'Renaming a schema between two runs gives the second run laws for the new name, not the stale suite',
-    { live: 'the law file runs twice through real Vitest with its file-system module cache on disk' },
-    Gherkin.Do.pipe(
-      Given('a package exporting one schema named First, with Vitest caching transformed modules on disk')(
-        'pkg',
-        () => Effect.succeed(RENAMED),
-      ),
-      When('its law file runs, the schema is renamed to Second, and the law file runs again')(
-        'runs',
-        (s) => Effect.promise(() => renamedBetweenRuns(s.pkg)),
-      ),
-      Then('both runs pass, and the laws of the second run are titled for Second alone')((s, expect) =>
-        expect({
-          firstState: s.runs.first.state,
-          secondState: s.runs.second.state,
-          staleTitles: s.runs.second.titles.filter((title) => title.includes('First')),
-          freshTitles: s.runs.second.titles.some((title) => title.includes('Second')),
-        }).toEqual({ firstState: 'passed', secondState: 'passed', staleTitles: [], freshTitles: true })
       ),
     ),
   )
