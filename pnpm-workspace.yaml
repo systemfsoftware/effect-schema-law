@@ -14,7 +14,7 @@ catalog:
   oxc-parser: ^0.163.0
   rimraf: ^6.1.5
   tsdown: ^0.23.10
-  typescript: ^7.0.2
+  typescript: ^7.1.2
   vite: ^8.4.4
   vitest: ^5.1.2
   "@effect/tsgo": 0.78.0
