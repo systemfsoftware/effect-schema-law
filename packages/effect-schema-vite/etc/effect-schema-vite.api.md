@@ -20,10 +20,14 @@ export interface InlineSchemaTestsOptions {
     // (undocumented)
     dir?: string;
     // (undocumented)
+    project?: string;
+    // (undocumented)
     runs?: Readonly<Record<string, number>>;
+    // (undocumented)
+    shards?: number;
 }
 
-// @public
+// @public (undocumented)
 export const LAW_FILE_BASENAME: 'schema-laws.test.ts';
 
 // (No @packageDocumentation comment for this package)

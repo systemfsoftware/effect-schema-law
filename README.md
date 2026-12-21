@@ -37,7 +37,7 @@ Create the law suite file (the plugin rewrites its contents during Vite transfor
 export {}
 ```
 
-With those three pieces in place, `inlineSchemaTests()` scans `src/` (configurable with the `dir` option) for exported Effect Schema declarations and rewrites `src/schema-laws.test.ts` with `ruleOfSchemas(...)` and `recursionLaws(...)` calls for every schema it finds. Vitest then runs those generated laws as ordinary tests. The same plugin materializes `recursionBudget` annotations for recursive schemas, so no second plugin is needed.
+With those three pieces in place, `inlineSchemaTests()` scans `src/` (configurable with the `dir` option) for exported Effect Schema declarations and rewrites `src/schema-laws.test.ts` with `ruleOfSchemas(...)` and `recursionLaws(...)` calls for every schema it finds. Vitest then runs those generated laws as ordinary tests. For larger packages, pass `shards: 16` to generate deterministic `schema-laws.generated/shard-NN.test.ts` files instead; see the [plugin README](packages/effect-schema-vite/README.md#sharded-suites). The same plugin materializes `recursionBudget` annotations for recursive schemas, so no second plugin is needed.
 
 An exported schema the plugin discovers:
 
