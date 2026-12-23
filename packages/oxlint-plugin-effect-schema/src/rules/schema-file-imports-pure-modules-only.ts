@@ -5,17 +5,20 @@ import { isPackageOfEnclosingWorkspace } from '@systemfsoftware/oxlint-import-or
 import { SCHEMA_FILE_SUFFIX } from './schema-declaration-location.config.js'
 import { basenameOf } from './schema-declaration-location.js'
 import {
-  BARREL_ACTUAL,
+  barrelActualFor,
+  DYNAMIC_SOURCE,
   isAllowedEffectModule,
   isAllowedImportSource,
   meta,
-  PURE_IMPORT_ACTUAL,
   PURE_IMPORT_EXPECTED,
   PURE_IMPORT_FIX,
+  pureImportActualFor,
   RUNTIME_ERROR_MARKERS,
   RUNTIME_MODULE,
   RUNTIME_ROOT_NAME,
-  RUNTIME_USE_ACTUAL,
+  RUNTIME_USE_EXPECTED,
+  RUNTIME_USE_FIX,
+  RUNTIME_USE_NAME,
 } from './schema-file-imports-pure-modules-only.config.js'
 
 export type MessageIds = 'nonPureImport'
@@ -82,13 +85,13 @@ const runtimeUseOf = (
     return null
   }
   if (parent.type !== 'MemberExpression' || parent.object !== reference) {
-    return { node: reference, use: `\`${reference.name}\` as a value` }
+    return { node: reference, use: `${reference.name} used as a value` }
   }
   if (parent.computed || parent.property.type !== 'Identifier') {
-    return { node: parent, use: `a computed member of \`${reference.name}\`` }
+    return { node: parent, use: `a computed member of ${reference.name}` }
   }
   if (RUNTIME_ERROR_MARKERS.has(parent.property.name)) return null
-  return { node: parent, use: `\`${reference.name}.${parent.property.name}\`` }
+  return { node: parent, use: `${reference.name}.${parent.property.name}` }
 }
 
 export const schemaFileImportsPureModulesOnly = defineRule({
@@ -105,15 +108,23 @@ export const schemaFileImportsPureModulesOnly = defineRule({
       })
     }
 
+    const reportRuntimeUse = (node: ESTree.Node, name: string, actual: string): void => {
+      context.report({
+        node,
+        messageId: 'nonPureImport',
+        data: { name, expected: RUNTIME_USE_EXPECTED, actual, fix: RUNTIME_USE_FIX },
+      })
+    }
+
     const reportSource = (node: ESTree.Node, name: string, source: string): void => {
       if (isAllowedImportSource(source) || isPackageOfEnclosingWorkspace(source, context.filename)) return
-      report(node, name, PURE_IMPORT_ACTUAL.replace('{{source}}', source))
+      report(node, name, pureImportActualFor(source))
     }
 
     // A whole-module form (dynamic import, require) cannot be judged by imported name, so an effect barrel is refused.
     const reportUnjudgedSource = (node: ESTree.Node, name: string, source: string): void => {
       if (isEffectBarrel(source)) {
-        report(node, name, PURE_IMPORT_ACTUAL.replace('{{source}}', source))
+        report(node, name, pureImportActualFor(source))
         return
       }
       reportSource(node, name, source)
@@ -122,15 +133,11 @@ export const schemaFileImportsPureModulesOnly = defineRule({
     const reportRuntimeUses = (specifier: ESTree.Node): void => {
       for (const variable of context.sourceCode.getDeclaredVariables(specifier)) {
         if (variable.references.length === 0) {
-          report(
-            specifier,
-            'a use of Runtime',
-            RUNTIME_USE_ACTUAL.replace('{{use}}', `an unused import of \`${variable.name}\``),
-          )
+          reportRuntimeUse(specifier, RUNTIME_USE_NAME, `an unused import of ${variable.name}`)
         }
         for (const reference of variable.references) {
           const found = runtimeUseOf(reference.identifier)
-          if (found !== null) report(found.node, 'a use of Runtime', RUNTIME_USE_ACTUAL.replace('{{use}}', found.use))
+          if (found !== null) reportRuntimeUse(found.node, RUNTIME_USE_NAME, found.use)
         }
       }
     }
@@ -145,18 +152,10 @@ export const schemaFileImportsPureModulesOnly = defineRule({
         if (specifier.type === 'ImportSpecifier') {
           const name = importedNameOf(specifier)
           if (RUNTIME_ERROR_MARKERS.has(name)) continue
-          report(
-            specifier,
-            'a value import',
-            RUNTIME_USE_ACTUAL.replace('{{use}}', `\`${name}\` from ${RUNTIME_MODULE}`),
-          )
+          reportRuntimeUse(specifier, 'This value import', `${name} from ${RUNTIME_MODULE}`)
           continue
         }
-        report(
-          specifier,
-          'a value import',
-          RUNTIME_USE_ACTUAL.replace('{{use}}', `a default import of ${RUNTIME_MODULE}`),
-        )
+        reportRuntimeUse(specifier, 'This value import', `a default import of ${RUNTIME_MODULE}`)
       }
     }
 
@@ -178,8 +177,8 @@ export const schemaFileImportsPureModulesOnly = defineRule({
       if (impure.length === 0) return
       report(
         node,
-        'a value import',
-        BARREL_ACTUAL.replace('{{source}}', source).replace('{{names}}', impure.join(', ')),
+        'This value import',
+        barrelActualFor(source, impure),
       )
     }
 
@@ -202,25 +201,25 @@ export const schemaFileImportsPureModulesOnly = defineRule({
           reportEffectBarrel(node, source)
           return
         }
-        reportSource(node, 'a value import', source)
+        reportSource(node, 'This value import', source)
       },
       ImportExpression(node: ESTree.ImportExpression) {
         if (insideVitestGuard(node)) return
         if (node.source.type === 'Literal' && typeof node.source.value === 'string') {
-          reportUnjudgedSource(node, 'a dynamic import', node.source.value)
+          reportUnjudgedSource(node, 'This dynamic import', node.source.value)
           return
         }
-        report(node, 'a dynamic import', PURE_IMPORT_ACTUAL.replace('{{source}}', '<dynamic>'))
+        report(node, 'This dynamic import', pureImportActualFor(DYNAMIC_SOURCE))
       },
       CallExpression(node: ESTree.CallExpression) {
         if (!isRequireCallee(node.callee)) return
         if (insideVitestGuard(node)) return
         const [source] = node.arguments
         if (source !== undefined && source.type === 'Literal' && typeof source.value === 'string') {
-          reportUnjudgedSource(node, 'a require call', source.value)
+          reportUnjudgedSource(node, 'This require call', source.value)
           return
         }
-        report(node, 'a require call', PURE_IMPORT_ACTUAL.replace('{{source}}', '<dynamic>'))
+        report(node, 'This require call', pureImportActualFor(DYNAMIC_SOURCE))
       },
       TSImportEqualsDeclaration(node: ESTree.TSImportEqualsDeclaration) {
         if (node.importKind === 'type' || node.moduleReference.type !== 'TSExternalModuleReference') return
@@ -229,14 +228,14 @@ export const schemaFileImportsPureModulesOnly = defineRule({
           reportRuntimeUses(node)
           return
         }
-        reportUnjudgedSource(node, 'a require import', source)
+        reportUnjudgedSource(node, 'This require import', source)
       },
       ExportNamedDeclaration(node: ESTree.ExportNamedDeclaration) {
         if (node.source === null) return
         if (node.exportKind === 'type' || allSpecifiersTypeOnly(node.specifiers)) return
         const source = node.source.value
         if (source !== RUNTIME_MODULE && !isEffectBarrel(source)) {
-          reportSource(node, 'a re-export', source)
+          reportSource(node, 'This re-export', source)
           return
         }
         // A re-export from an effect barrel or effect/Runtime is judged name by name, like an import.
@@ -249,11 +248,11 @@ export const schemaFileImportsPureModulesOnly = defineRule({
               : name === RUNTIME_ROOT_NAME || !isAllowedEffectModule(source, name)
           )
         if (impure.length === 0) return
-        report(node, 'a re-export', BARREL_ACTUAL.replace('{{source}}', source).replace('{{names}}', impure.join(', ')))
+        report(node, 'This re-export', barrelActualFor(source, impure))
       },
       ExportAllDeclaration(node: ESTree.ExportAllDeclaration) {
         if (node.exportKind === 'type') return
-        reportUnjudgedSource(node, 'a re-export', node.source.value)
+        reportUnjudgedSource(node, 'This re-export', node.source.value)
       },
     }
   },

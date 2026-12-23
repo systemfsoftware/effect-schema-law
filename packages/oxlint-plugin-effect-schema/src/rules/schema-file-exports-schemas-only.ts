@@ -10,20 +10,23 @@ import {
 import {
   CODEC_EXPORT_ACTUAL,
   CODEC_EXPORT_EXPECTED,
-  CODEC_EXPORT_FIX,
+  codecFixFor,
+  DEFAULT_EXPORT_NAME,
   EFFECT_CARRIER_EXPORT_ACTUAL,
   EFFECT_CARRIER_EXPORT_EXPECTED,
-  EFFECT_CARRIER_EXPORT_FIX,
+  effectCarrierFixFor,
+  exportNameFor,
   meta,
   MISSING_ANNOTATION_EXPORT_ACTUAL,
   MISSING_ANNOTATION_EXPORT_EXPECTED,
-  MISSING_ANNOTATION_EXPORT_FIX,
+  missingAnnotationFixFor,
   NON_SCHEMA_EXPORT_ACTUAL,
   NON_SCHEMA_EXPORT_EXPECTED,
-  NON_SCHEMA_EXPORT_FIX,
-  REEXPORT_ACTUAL_TEMPLATE,
+  nonSchemaFixFor,
+  REEXPORT_ACTUAL,
   REEXPORT_EXPECTED,
   REEXPORT_FIX,
+  reexportNameFor,
   SCHEMA_FILE_SUFFIX,
 } from './schema-file-exports-schemas-only.config.js'
 
@@ -518,16 +521,16 @@ export const schemaFileExportsSchemasOnly = defineRule({
           return 'other'
         }
 
-        const reportExport = (target: ESTree.Node, verdict: ExportRefusal, name: string): void => {
+        const reportExport = (target: ESTree.Node, verdict: ExportRefusal, name: string | null): void => {
           if (verdict === 'missingAnnotations') {
             context.report({
               node: target,
               messageId: 'missingAnnotationExport',
               data: {
-                name,
+                name: exportNameFor(name),
                 expected: MISSING_ANNOTATION_EXPORT_EXPECTED,
                 actual: MISSING_ANNOTATION_EXPORT_ACTUAL,
-                fix: MISSING_ANNOTATION_EXPORT_FIX,
+                fix: missingAnnotationFixFor(name),
               },
             })
             return
@@ -537,10 +540,10 @@ export const schemaFileExportsSchemasOnly = defineRule({
               node: target,
               messageId: 'effectCarrierExport',
               data: {
-                name,
+                name: exportNameFor(name),
                 expected: EFFECT_CARRIER_EXPORT_EXPECTED,
                 actual: EFFECT_CARRIER_EXPORT_ACTUAL,
-                fix: EFFECT_CARRIER_EXPORT_FIX,
+                fix: effectCarrierFixFor(name),
               },
             })
             return
@@ -549,7 +552,12 @@ export const schemaFileExportsSchemasOnly = defineRule({
             context.report({
               node: target,
               messageId: 'codecExport',
-              data: { name, expected: CODEC_EXPORT_EXPECTED, actual: CODEC_EXPORT_ACTUAL, fix: CODEC_EXPORT_FIX },
+              data: {
+                name: exportNameFor(name),
+                expected: CODEC_EXPORT_EXPECTED,
+                actual: CODEC_EXPORT_ACTUAL,
+                fix: codecFixFor(name),
+              },
             })
             return
           }
@@ -557,28 +565,28 @@ export const schemaFileExportsSchemasOnly = defineRule({
             node: target,
             messageId: 'nonSchemaExport',
             data: {
-              name,
+              name: exportNameFor(name),
               expected: NON_SCHEMA_EXPORT_EXPECTED,
               actual: NON_SCHEMA_EXPORT_ACTUAL,
-              fix: NON_SCHEMA_EXPORT_FIX,
+              fix: nonSchemaFixFor(name),
             },
           })
         }
 
-        const reportReexport = (target: ESTree.Node, source: string): void => {
+        const reportReexport = (target: ESTree.Node, origin: string): void => {
           context.report({
             node: target,
             messageId: 'reexportFromSchemaFile',
             data: {
-              name: 'a re-export',
+              name: reexportNameFor(origin),
               expected: REEXPORT_EXPECTED,
-              actual: REEXPORT_ACTUAL_TEMPLATE.replace('{{source}}', source),
+              actual: REEXPORT_ACTUAL,
               fix: REEXPORT_FIX,
             },
           })
         }
 
-        const judgeDeclaration = (declaration: ESTree.Node, nameFallback: string): void => {
+        const judgeDeclaration = (declaration: ESTree.Node, nameFallback: string | null): void => {
           switch (declaration.type) {
             case 'ClassDeclaration': {
               if (!isSchemaDeclaration(declaration.superClass, getScope)) {
@@ -646,7 +654,7 @@ export const schemaFileExportsSchemasOnly = defineRule({
                 break
               }
               if (statement.declaration !== null) {
-                judgeDeclaration(statement.declaration, 'an export')
+                judgeDeclaration(statement.declaration, null)
                 break
               }
               // `export { x }` (no source) — the local binding decides the verdict.
@@ -655,7 +663,7 @@ export const schemaFileExportsSchemasOnly = defineRule({
                 const kind = bindings.get(specifier.local.name)
                 if (kind === 'schema' || kind === 'vocabulary') continue
                 if (importedBindings.has(specifier.local.name)) {
-                  reportReexport(specifier, `the imported binding ${specifier.local.name}`)
+                  reportReexport(specifier, specifier.local.name)
                   continue
                 }
                 reportExport(
@@ -666,7 +674,7 @@ export const schemaFileExportsSchemasOnly = defineRule({
               }
               break
             case 'ExportDefaultDeclaration': {
-              judgeDeclaration(statement.declaration, 'a default export')
+              judgeDeclaration(statement.declaration, DEFAULT_EXPORT_NAME)
               break
             }
           }

@@ -1,13 +1,11 @@
 export const MESSAGE = '{{name}} is forbidden. Expected: {{expected}}. Actual: {{actual}}. Fix: {{fix}}.' as const
 
-export const CHECKED_ELEMENT_EXPECTED =
-  'a collection element that is either unchecked or a named binding — the checked node lives in its own module-scope declaration and the combinator receives the name' as const
+export const nameFor = (combinator: string): string => `An unnamed checked schema inside ${combinator}`
 
-export const CHECKED_ELEMENT_ACTUAL =
-  'an anonymous checked node constructed inline as the collection element, so the invariant has no named home' as const
+export const CHECKED_ELEMENT_EXPECTED = 'a checked schema declared as a module-scope const and passed by name' as const
 
-export const CHECKED_ELEMENT_FIX =
-  "bind the checked chain to a module-scope const and pass the name to the combinator — the binding is the one home for the invariant's constructive metadata and the unchecked base its property tests generate from" as const
+export const fixFor = (combinator: string): string =>
+  `move the whole element to a const and pass its name, e.g. const Item = S.String.check(S.isMinLength(1)), then use Item inside ${combinator}(...)`
 
 export const meta = {
   type: 'problem',

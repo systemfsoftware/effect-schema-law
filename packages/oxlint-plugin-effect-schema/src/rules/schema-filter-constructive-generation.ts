@@ -3,7 +3,6 @@ import type { Context, ESTree } from '@oxlint/plugins'
 import { originFinalMember, originMemberSequence, resolveImportOrigin } from '@systemfsoftware/oxlint-import-origin'
 import {
   CHECK_SITE_NAME,
-  EXPORTED_FIX,
   EXPORTED_NAME,
   meta,
   MISSING_ACTUAL,
@@ -261,7 +260,6 @@ const reportFilter = (
   filterCall: ESTree.CallExpression,
   name: string,
   terminal: TerminalKind,
-  missingFix: string,
 ): void => {
   const second = filterCall.arguments[1]
   const annotations = second !== undefined && isNotSpread(second) ? second : null
@@ -280,7 +278,7 @@ const reportFilter = (
   context.report({
     node: filterCall,
     messageId: 'filterDiscards',
-    data: { name, expected: MISSING_EXPECTED, actual: MISSING_ACTUAL, fix: missingFix },
+    data: { name, expected: MISSING_EXPECTED, actual: MISSING_ACTUAL, fix: MISSING_FIX },
   })
 }
 
@@ -312,7 +310,7 @@ const inspectCheckArgument = (
     }
   }
   if (filterCall === null) return
-  reportFilter(context, filterCall, CHECK_SITE_NAME, terminal, MISSING_FIX)
+  reportFilter(context, filterCall, CHECK_SITE_NAME, terminal)
 }
 
 export const schemaFilterConstructiveGeneration = defineRule({
@@ -341,7 +339,7 @@ export const schemaFilterConstructiveGeneration = defineRule({
         if (init === null || init === undefined || init.type !== 'CallExpression') return
         const member = vocabularyMemberOf(init.callee, getScope)
         if (member !== 'makeFilter' && member !== 'makeFilterGroup') return
-        reportFilter(context, init, EXPORTED_NAME, null, EXPORTED_FIX)
+        reportFilter(context, init, EXPORTED_NAME, null)
       },
       CallExpression(node: ESTree.CallExpression) {
         let receiverNode: ESTree.Node | null = null

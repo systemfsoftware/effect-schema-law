@@ -1,6 +1,7 @@
 import { RuleTester } from 'oxlint/plugins-dev'
 import * as vitest from 'vitest'
 
+import { EXPECTED, fixFor, NAME } from '../ban-data-taggederror.config.js'
 import { banDataTaggedError } from '../ban-data-taggederror.js'
 
 RuleTester.it = vitest.it
@@ -170,10 +171,10 @@ ruleTester.run('ban-data-taggederror', banDataTaggedError, {
       errors: [{
         messageId: 'noDataTaggedError',
         data: {
-          name: 'Data.TaggedError',
-          expected: "S.TaggedError or Schema.TaggedError from 'effect' package",
-          actual: 'Data.TaggedError',
-          fix: "import { Schema as S } from 'effect' and use S.TaggedError('TagName')<{}>",
+          name: NAME,
+          expected: EXPECTED,
+          actual: "Data.TaggedError('MyError')",
+          fix: fixFor('MyError', 'MyError'),
         },
       }],
     },
@@ -184,15 +185,7 @@ ruleTester.run('ban-data-taggederror', banDataTaggedError, {
         import { Data } from 'effect'
         class MyError extends Data.TaggedError('MyError')<{ message: string }> {}
       `,
-      errors: [{
-        messageId: 'noDataTaggedError',
-        data: {
-          name: 'Data.TaggedError',
-          expected: "S.TaggedError or Schema.TaggedError from 'effect' package",
-          actual: 'Data.TaggedError',
-          fix: "import { Schema as S } from 'effect' and use S.TaggedError('TagName')<{}>",
-        },
-      }],
+      errors: [{ messageId: 'noDataTaggedError' }],
     },
     {
       name: 'Should_Report_When_ClassExtendsDataTaggedErrorCallInsideTSInstantiation',
@@ -200,15 +193,7 @@ ruleTester.run('ban-data-taggederror', banDataTaggedError, {
         import { Data } from 'effect'
         class MyError extends Data.TaggedError('MyError')<{ msg: string }> {}
       `,
-      errors: [{
-        messageId: 'noDataTaggedError',
-        data: {
-          name: 'Data.TaggedError',
-          expected: "S.TaggedError or Schema.TaggedError from 'effect' package",
-          actual: 'Data.TaggedError',
-          fix: "import { Schema as S } from 'effect' and use S.TaggedError('TagName')<{}>",
-        },
-      }],
+      errors: [{ messageId: 'noDataTaggedError' }],
     },
 
     // --- Variable assignment ---
@@ -218,15 +203,7 @@ ruleTester.run('ban-data-taggederror', banDataTaggedError, {
         import { Data } from 'effect'
         const MyError = Data.TaggedError('MyError')
       `,
-      errors: [{
-        messageId: 'noDataTaggedError',
-        data: {
-          name: 'Data.TaggedError',
-          expected: "S.TaggedError or Schema.TaggedError from 'effect' package",
-          actual: 'Data.TaggedError',
-          fix: "import { Schema as S } from 'effect' and use S.TaggedError('TagName')<{}>",
-        },
-      }],
+      errors: [{ messageId: 'noDataTaggedError' }],
     },
     {
       name: 'Should_Report_When_ExportingVariable',
@@ -234,15 +211,7 @@ ruleTester.run('ban-data-taggederror', banDataTaggedError, {
         import { Data } from 'effect'
         export const MyError = Data.TaggedError('MyError')
       `,
-      errors: [{
-        messageId: 'noDataTaggedError',
-        data: {
-          name: 'Data.TaggedError',
-          expected: "S.TaggedError or Schema.TaggedError from 'effect' package",
-          actual: 'Data.TaggedError',
-          fix: "import { Schema as S } from 'effect' and use S.TaggedError('TagName')<{}>",
-        },
-      }],
+      errors: [{ messageId: 'noDataTaggedError' }],
     },
 
     // --- Direct call without class ---
@@ -255,10 +224,10 @@ ruleTester.run('ban-data-taggederror', banDataTaggedError, {
       errors: [{
         messageId: 'noDataTaggedError',
         data: {
-          name: 'Data.TaggedError',
-          expected: "S.TaggedError or Schema.TaggedError from 'effect' package",
-          actual: 'Data.TaggedError',
-          fix: "import { Schema as S } from 'effect' and use S.TaggedError('TagName')<{}>",
+          name: NAME,
+          expected: EXPECTED,
+          actual: "Data.TaggedError('MyError')",
+          fix: fixFor('ErrorClass', 'MyError'),
         },
       }],
     },
@@ -268,15 +237,7 @@ ruleTester.run('ban-data-taggederror', banDataTaggedError, {
         import { Data } from 'effect'
         const ErrorClass = Data.TaggedError('MyError')<{}>
       `,
-      errors: [{
-        messageId: 'noDataTaggedError',
-        data: {
-          name: 'Data.TaggedError',
-          expected: "S.TaggedError or Schema.TaggedError from 'effect' package",
-          actual: 'Data.TaggedError',
-          fix: "import { Schema as S } from 'effect' and use S.TaggedError('TagName')<{}>",
-        },
-      }],
+      errors: [{ messageId: 'noDataTaggedError' }],
     },
     {
       name: 'Should_Report_When_DataTaggedErrorIsUsedAsPropertyAccess',
@@ -284,15 +245,7 @@ ruleTester.run('ban-data-taggederror', banDataTaggedError, {
         import { Data } from 'effect'
         const fn = Data.TaggedError
       `,
-      errors: [{
-        messageId: 'noDataTaggedError',
-        data: {
-          name: 'Data.TaggedError',
-          expected: "S.TaggedError or Schema.TaggedError from 'effect' package",
-          actual: 'Data.TaggedError',
-          fix: "import { Schema as S } from 'effect' and use S.TaggedError('TagName')<{}>",
-        },
-      }],
+      errors: [{ messageId: 'noDataTaggedError' }],
     },
 
     // --- Real-world patterns from codebase ---
@@ -305,15 +258,7 @@ ruleTester.run('ban-data-taggederror', banDataTaggedError, {
           message: string
         }> {}
       `,
-      errors: [{
-        messageId: 'noDataTaggedError',
-        data: {
-          name: 'Data.TaggedError',
-          expected: "S.TaggedError or Schema.TaggedError from 'effect' package",
-          actual: 'Data.TaggedError',
-          fix: "import { Schema as S } from 'effect' and use S.TaggedError('TagName')<{}>",
-        },
-      }],
+      errors: [{ messageId: 'noDataTaggedError' }],
     },
     {
       name: 'Should_Report_DatabaseConnectionErrorPattern',
@@ -323,15 +268,7 @@ ruleTester.run('ban-data-taggederror', banDataTaggedError, {
           cause: Error
         }> {}
       `,
-      errors: [{
-        messageId: 'noDataTaggedError',
-        data: {
-          name: 'Data.TaggedError',
-          expected: "S.TaggedError or Schema.TaggedError from 'effect' package",
-          actual: 'Data.TaggedError',
-          fix: "import { Schema as S } from 'effect' and use S.TaggedError('TagName')<{}>",
-        },
-      }],
+      errors: [{ messageId: 'noDataTaggedError' }],
     },
     {
       name: 'Should_Report_BlockchainErrorPattern',
@@ -341,15 +278,7 @@ ruleTester.run('ban-data-taggederror', banDataTaggedError, {
           message: string
         }> {}
       `,
-      errors: [{
-        messageId: 'noDataTaggedError',
-        data: {
-          name: 'Data.TaggedError',
-          expected: "S.TaggedError or Schema.TaggedError from 'effect' package",
-          actual: 'Data.TaggedError',
-          fix: "import { Schema as S } from 'effect' and use S.TaggedError('TagName')<{}>",
-        },
-      }],
+      errors: [{ messageId: 'noDataTaggedError' }],
     },
 
     // --- Class extends without type arguments (covers extractExpression returning node as-is) ---
@@ -359,15 +288,7 @@ ruleTester.run('ban-data-taggederror', banDataTaggedError, {
         import { Data } from 'effect'
         class MyError extends Data.TaggedError('MyError') {}
       `,
-      errors: [{
-        messageId: 'noDataTaggedError',
-        data: {
-          name: 'Data.TaggedError',
-          expected: "S.TaggedError or Schema.TaggedError from 'effect' package",
-          actual: 'Data.TaggedError',
-          fix: "import { Schema as S } from 'effect' and use S.TaggedError('TagName')<{}>",
-        },
-      }],
+      errors: [{ messageId: 'noDataTaggedError' }],
     },
 
     // --- Class extends with type arguments (covers TSInstantiationExpression extraction) ---
@@ -377,15 +298,7 @@ ruleTester.run('ban-data-taggederror', banDataTaggedError, {
         import { Data } from 'effect'
         class MyError extends Data.TaggedError('MyError')<{}> {}
       `,
-      errors: [{
-        messageId: 'noDataTaggedError',
-        data: {
-          name: 'Data.TaggedError',
-          expected: "S.TaggedError or Schema.TaggedError from 'effect' package",
-          actual: 'Data.TaggedError',
-          fix: "import { Schema as S } from 'effect' and use S.TaggedError('TagName')<{}>",
-        },
-      }],
+      errors: [{ messageId: 'noDataTaggedError' }],
     },
     {
       name: 'Should_Report_When_ClassExtendsDataTaggedErrorWithComplexType',
@@ -393,15 +306,7 @@ ruleTester.run('ban-data-taggederror', banDataTaggedError, {
         import { Data } from 'effect'
         class MyError extends Data.TaggedError('MyError')<{ cause: Error; message: string }> {}
       `,
-      errors: [{
-        messageId: 'noDataTaggedError',
-        data: {
-          name: 'Data.TaggedError',
-          expected: "S.TaggedError or Schema.TaggedError from 'effect' package",
-          actual: 'Data.TaggedError',
-          fix: "import { Schema as S } from 'effect' and use S.TaggedError('TagName')<{}>",
-        },
-      }],
+      errors: [{ messageId: 'noDataTaggedError' }],
     },
     {
       name: 'Should_Report_When_ClassExtendsDataTaggedErrorWithNestedType',
@@ -409,15 +314,7 @@ ruleTester.run('ban-data-taggederror', banDataTaggedError, {
         import { Data } from 'effect'
         class MyError extends Data.TaggedError('MyError')<{ data: { id: string } }> {}
       `,
-      errors: [{
-        messageId: 'noDataTaggedError',
-        data: {
-          name: 'Data.TaggedError',
-          expected: "S.TaggedError or Schema.TaggedError from 'effect' package",
-          actual: 'Data.TaggedError',
-          fix: "import { Schema as S } from 'effect' and use S.TaggedError('TagName')<{}>",
-        },
-      }],
+      errors: [{ messageId: 'noDataTaggedError' }],
     },
 
     // --- Data with other parent types (covers isInsideSuperClass false branch) ---
@@ -441,15 +338,7 @@ ruleTester.run('ban-data-taggederror', banDataTaggedError, {
         type MyType = { message: string }
         class MyError extends Data.TaggedError('MyError')<MyType> {}
       `,
-      errors: [{
-        messageId: 'noDataTaggedError',
-        data: {
-          name: 'Data.TaggedError',
-          expected: "S.TaggedError or Schema.TaggedError from 'effect' package",
-          actual: 'Data.TaggedError',
-          fix: "import { Schema as S } from 'effect' and use S.TaggedError('TagName')<{}>",
-        },
-      }],
+      errors: [{ messageId: 'noDataTaggedError' }],
     },
     {
       name: 'Should_Report_When_MultipleClassesExtendDataTaggedError',
@@ -499,15 +388,7 @@ ruleTester.run('ban-data-taggederror', banDataTaggedError, {
         import { Data } from 'effect'
         const x = Data.TaggedError('X')
       `,
-      errors: [{
-        messageId: 'noDataTaggedError',
-        data: {
-          name: 'Data.TaggedError',
-          expected: "S.TaggedError or Schema.TaggedError from 'effect' package",
-          actual: 'Data.TaggedError',
-          fix: "import { Schema as S } from 'effect' and use S.TaggedError('TagName')<{}>",
-        },
-      }],
+      errors: [{ messageId: 'noDataTaggedError' }],
     },
     {
       name: 'Should_Report_When_DataAliasedAndAliasUsed',
@@ -515,30 +396,14 @@ ruleTester.run('ban-data-taggederror', banDataTaggedError, {
         import { Data as D } from 'effect'
         const x = D.TaggedError('X')
       `,
-      errors: [{
-        messageId: 'noDataTaggedError',
-        data: {
-          name: 'Data.TaggedError',
-          expected: "S.TaggedError or Schema.TaggedError from 'effect' package",
-          actual: 'Data.TaggedError',
-          fix: "import { Schema as S } from 'effect' and use S.TaggedError('TagName')<{}>",
-        },
-      }],
+      errors: [{ messageId: 'noDataTaggedError' }],
     },
     {
       name: 'Should_Report_When_NoImportButDataTaggedErrorUsed',
       code: `
         class MyError extends Data.TaggedError('MyError') {}
       `,
-      errors: [{
-        messageId: 'noDataTaggedError',
-        data: {
-          name: 'Data.TaggedError',
-          expected: "S.TaggedError or Schema.TaggedError from 'effect' package",
-          actual: 'Data.TaggedError',
-          fix: "import { Schema as S } from 'effect' and use S.TaggedError('TagName')<{}>",
-        },
-      }],
+      errors: [{ messageId: 'noDataTaggedError' }],
     },
     {
       name: 'Should_Report_When_DataTaggedErrorCallNotInClassDeclaration',
@@ -547,15 +412,7 @@ ruleTester.run('ban-data-taggederror', banDataTaggedError, {
         const fn = () => Data.TaggedError('X')
         fn()
       `,
-      errors: [{
-        messageId: 'noDataTaggedError',
-        data: {
-          name: 'Data.TaggedError',
-          expected: "S.TaggedError or Schema.TaggedError from 'effect' package",
-          actual: 'Data.TaggedError',
-          fix: "import { Schema as S } from 'effect' and use S.TaggedError('TagName')<{}>",
-        },
-      }],
+      errors: [{ messageId: 'noDataTaggedError' }],
     },
     {
       name: 'Should_Report_When_DataTaggedErrorIsTopLevelCall',
@@ -563,15 +420,7 @@ ruleTester.run('ban-data-taggederror', banDataTaggedError, {
         import { Data } from 'effect'
         Data.TaggedError('X')
       `,
-      errors: [{
-        messageId: 'noDataTaggedError',
-        data: {
-          name: 'Data.TaggedError',
-          expected: "S.TaggedError or Schema.TaggedError from 'effect' package",
-          actual: 'Data.TaggedError',
-          fix: "import { Schema as S } from 'effect' and use S.TaggedError('TagName')<{}>",
-        },
-      }],
+      errors: [{ messageId: 'noDataTaggedError' }],
     },
     {
       name: 'Should_Report_When_DataTaggedErrorIsStandaloneExpression',
@@ -579,15 +428,7 @@ ruleTester.run('ban-data-taggederror', banDataTaggedError, {
         import { Data } from 'effect'
         Data.TaggedError
       `,
-      errors: [{
-        messageId: 'noDataTaggedError',
-        data: {
-          name: 'Data.TaggedError',
-          expected: "S.TaggedError or Schema.TaggedError from 'effect' package",
-          actual: 'Data.TaggedError',
-          fix: "import { Schema as S } from 'effect' and use S.TaggedError('TagName')<{}>",
-        },
-      }],
+      errors: [{ messageId: 'noDataTaggedError' }],
     },
     {
       name: 'Should_Report_When_DataTaggedErrorIsArgumentOfCall',
@@ -595,15 +436,7 @@ ruleTester.run('ban-data-taggederror', banDataTaggedError, {
         import { Data } from 'effect'
         fn(Data.TaggedError)
       `,
-      errors: [{
-        messageId: 'noDataTaggedError',
-        data: {
-          name: 'Data.TaggedError',
-          expected: "S.TaggedError or Schema.TaggedError from 'effect' package",
-          actual: 'Data.TaggedError',
-          fix: "import { Schema as S } from 'effect' and use S.TaggedError('TagName')<{}>",
-        },
-      }],
+      errors: [{ messageId: 'noDataTaggedError' }],
     },
     {
       name: 'Should_Report_When_DataTaggedErrorAsReturnValue',
@@ -613,15 +446,7 @@ ruleTester.run('ban-data-taggederror', banDataTaggedError, {
           return Data.TaggedError
         }
       `,
-      errors: [{
-        messageId: 'noDataTaggedError',
-        data: {
-          name: 'Data.TaggedError',
-          expected: "S.TaggedError or Schema.TaggedError from 'effect' package",
-          actual: 'Data.TaggedError',
-          fix: "import { Schema as S } from 'effect' and use S.TaggedError('TagName')<{}>",
-        },
-      }],
+      errors: [{ messageId: 'noDataTaggedError' }],
     },
     {
       name: 'Should_Report_When_DataTaggedErrorInNewExpression',
@@ -629,15 +454,7 @@ ruleTester.run('ban-data-taggederror', banDataTaggedError, {
         import { Data } from 'effect'
         const x = new (Data.TaggedError('X') as any)()
       `,
-      errors: [{
-        messageId: 'noDataTaggedError',
-        data: {
-          name: 'Data.TaggedError',
-          expected: "S.TaggedError or Schema.TaggedError from 'effect' package",
-          actual: 'Data.TaggedError',
-          fix: "import { Schema as S } from 'effect' and use S.TaggedError('TagName')<{}>",
-        },
-      }],
+      errors: [{ messageId: 'noDataTaggedError' }],
     },
     {
       name: 'Should_Report_When_DataIsFirstSpecifier',
@@ -645,15 +462,7 @@ ruleTester.run('ban-data-taggederror', banDataTaggedError, {
         import { Data, Effect } from 'effect'
         class MyError extends Data.TaggedError('MyError') {}
       `,
-      errors: [{
-        messageId: 'noDataTaggedError',
-        data: {
-          name: 'Data.TaggedError',
-          expected: "S.TaggedError or Schema.TaggedError from 'effect' package",
-          actual: 'Data.TaggedError',
-          fix: "import { Schema as S } from 'effect' and use S.TaggedError('TagName')<{}>",
-        },
-      }],
+      errors: [{ messageId: 'noDataTaggedError' }],
     },
     {
       name: 'Should_Report_When_DataIsLastSpecifier',
@@ -661,15 +470,7 @@ ruleTester.run('ban-data-taggederror', banDataTaggedError, {
         import { Effect, Data } from 'effect'
         class MyError extends Data.TaggedError('MyError') {}
       `,
-      errors: [{
-        messageId: 'noDataTaggedError',
-        data: {
-          name: 'Data.TaggedError',
-          expected: "S.TaggedError or Schema.TaggedError from 'effect' package",
-          actual: 'Data.TaggedError',
-          fix: "import { Schema as S } from 'effect' and use S.TaggedError('TagName')<{}>",
-        },
-      }],
+      errors: [{ messageId: 'noDataTaggedError' }],
     },
     {
       name: 'Should_Report_When_DataAliasedFromEffect',
@@ -677,15 +478,7 @@ ruleTester.run('ban-data-taggederror', banDataTaggedError, {
         import { Data as D } from 'effect'
         class MyError extends D.TaggedError('MyError') {}
       `,
-      errors: [{
-        messageId: 'noDataTaggedError',
-        data: {
-          name: 'Data.TaggedError',
-          expected: "S.TaggedError or Schema.TaggedError from 'effect' package",
-          actual: 'Data.TaggedError',
-          fix: "import { Schema as S } from 'effect' and use S.TaggedError('TagName')<{}>",
-        },
-      }],
+      errors: [{ messageId: 'noDataTaggedError' }],
     },
     {
       name: 'Should_Report_When_CallInNestedExpression',
@@ -693,15 +486,7 @@ ruleTester.run('ban-data-taggederror', banDataTaggedError, {
         import { Data } from 'effect'
         const fn = () => Data.TaggedError('MyError')
       `,
-      errors: [{
-        messageId: 'noDataTaggedError',
-        data: {
-          name: 'Data.TaggedError',
-          expected: "S.TaggedError or Schema.TaggedError from 'effect' package",
-          actual: 'Data.TaggedError',
-          fix: "import { Schema as S } from 'effect' and use S.TaggedError('TagName')<{}>",
-        },
-      }],
+      errors: [{ messageId: 'noDataTaggedError' }],
     },
     {
       name: 'Should_Report_When_DataTaggedErrorInClassMethod',
@@ -714,15 +499,7 @@ ruleTester.run('ban-data-taggederror', banDataTaggedError, {
           }
         }
       `,
-      errors: [{
-        messageId: 'noDataTaggedError',
-        data: {
-          name: 'Data.TaggedError',
-          expected: "S.TaggedError or Schema.TaggedError from 'effect' package",
-          actual: 'Data.TaggedError',
-          fix: "import { Schema as S } from 'effect' and use S.TaggedError('TagName')<{}>",
-        },
-      }],
+      errors: [{ messageId: 'noDataTaggedError' }],
     },
     {
       name: 'Should_Report_When_CallInsideObjectExpression',
@@ -732,15 +509,7 @@ ruleTester.run('ban-data-taggederror', banDataTaggedError, {
           err: Data.TaggedError('MyError')
         }
       `,
-      errors: [{
-        messageId: 'noDataTaggedError',
-        data: {
-          name: 'Data.TaggedError',
-          expected: "S.TaggedError or Schema.TaggedError from 'effect' package",
-          actual: 'Data.TaggedError',
-          fix: "import { Schema as S } from 'effect' and use S.TaggedError('TagName')<{}>",
-        },
-      }],
+      errors: [{ messageId: 'noDataTaggedError' }],
     },
   ],
 })

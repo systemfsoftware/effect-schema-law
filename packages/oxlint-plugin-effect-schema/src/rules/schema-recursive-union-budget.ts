@@ -2,20 +2,20 @@ import { defineRule } from '@oxlint/plugins'
 import type { Context, ESTree } from '@oxlint/plugins'
 import { originFinalMember, resolveImportOrigin } from '@systemfsoftware/oxlint-import-origin'
 import {
-  actualWithSuspends,
+  actualFor,
   ANNOTATE_MEMBER,
   ANNOTATION_MEMBER,
   BUDGET_MEMBER,
   EXPECTED,
-  FIX,
+  fixFor,
   meta,
-  NAME,
+  nameFor,
   SUSPEND_BUDGET_THRESHOLD,
   SUSPEND_MEMBER,
   UNBUDGETED_ACTUAL,
   UNBUDGETED_EXPECTED,
-  UNBUDGETED_FIX,
-  UNBUDGETED_NAME,
+  unbudgetedFixFor,
+  unbudgetedNameFor,
   UNION_MEMBER,
 } from './schema-recursive-union-budget.config.js'
 import { isSchemaVocabularyOrigin } from './SchemaVocabulary.js'
@@ -273,7 +273,12 @@ export const schemaRecursiveUnionBudget = defineRule({
           context.report({
             node: report.node,
             messageId: MESSAGE_ID,
-            data: { name: NAME, expected: EXPECTED, actual: actualWithSuspends(report.count), fix: FIX },
+            data: {
+              name: nameFor(name),
+              expected: EXPECTED,
+              actual: actualFor(report.count),
+              fix: fixFor(name),
+            },
           })
         }
         for (const name of index.references.keys()) {
@@ -285,10 +290,10 @@ export const schemaRecursiveUnionBudget = defineRule({
             node: report.node,
             messageId: UNBUDGETED_MESSAGE_ID,
             data: {
-              name: UNBUDGETED_NAME,
+              name: unbudgetedNameFor(name),
               expected: UNBUDGETED_EXPECTED,
               actual: UNBUDGETED_ACTUAL,
-              fix: UNBUDGETED_FIX,
+              fix: unbudgetedFixFor(name),
             },
           })
         }

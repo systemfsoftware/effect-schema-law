@@ -1,7 +1,14 @@
-import { Cause, Effect, Formatter, Schema } from 'effect'
+import { Cause, Effect, Formatter, Predicate, Schema } from 'effect'
 import * as Arbitrary from 'effect/Arbitrary'
 import { inject, it } from 'vitest'
-import { LawDrawFailed, LawErred, type LawFailure, LawRefuted } from './law-failure.schema.js'
+import {
+  CodecDefect,
+  type LawBreachKind,
+  LawDrawFailed,
+  LawErred,
+  type LawFailure,
+  LawRefuted,
+} from './law-failure.schema.js'
 
 interface ProvidedPropertyBudget extends Omit<Arbitrary.CheckOptions, 'replay'> {
   readonly record?: boolean | undefined
@@ -24,11 +31,37 @@ type Generated<I> = I extends Schema.Schema<infer T> ? T : I extends Arbitrary.A
 
 type Values<G extends Gens> = { readonly [K in keyof G]: Generated<G[K]> }
 
-/** The outcome of one draw: whether the relation held, and whether the draw was an instance of it. */
-export interface LawVerdict {
-  readonly holds: boolean
+/** Why a draw broke a law: the kind of breach, and the labelled values that show it. */
+export interface LawBreach {
+  readonly kind: LawBreachKind
+  readonly observed: ReadonlyArray<readonly [label: string, text: string]>
+}
+
+export interface LawHeld {
+  readonly holds: true
   readonly instance: boolean
 }
+
+export interface LawBroken {
+  readonly holds: false
+  readonly breach: LawBreach
+}
+
+/** The outcome of one draw: the relation held, and whether the draw was an instance of it, or how it broke. */
+export type LawVerdict = LawHeld | LawBroken
+
+const MAX_SHOWN = 200
+
+const truncated = (text: string): string =>
+  text.length > MAX_SHOWN ? `${text.slice(0, MAX_SHOWN)}… (${text.length - MAX_SHOWN} more characters)` : text
+
+/** A value as a law failure prints it. */
+export const show = (value: unknown): string => truncated(Formatter.format(value))
+
+export const broken = (kind: LawBreachKind, observed: LawBreach['observed']): LawBroken => ({
+  holds: false,
+  breach: { kind, observed },
+})
 
 interface PropertySpec<G extends Gens, S> {
   readonly of: G
@@ -55,7 +88,7 @@ const arbitraryOrFailed = <G extends Gens>(law: string, of: G): Arbitrary.Arbitr
   try {
     return arbitraryOf(of)
   } catch (error) {
-    throw new LawDrawFailed({ law, detail: describeError(error) })
+    throw new LawDrawFailed({ law, kind: 'NoGenerator', detail: describeError(error) })
   }
 }
 
@@ -68,40 +101,77 @@ const orDefaultRuns = (runs: number | undefined): number => runs ?? DEFAULT_RUNS
 
 const runsOf = (own: number | undefined): number => orDefaultRuns(own ?? providedRuns())
 
-const detailOf = (cause: Cause.Cause<unknown>): string => Formatter.format(Cause.squash(cause))
+const isSampleError = (error: unknown): error is Arbitrary.SampleError => Predicate.isTagged(error, 'SampleError')
+
+const errorKindOf = (error: unknown): LawErred['kind'] => Cause.isAsyncFiberError(error) ? 'Asynchronous' : 'Threw'
+
+const sampleDetailOf = (error: Arbitrary.SampleError): string =>
+  `${error.generated} values generated and ${error.discards} rejected, seed ${error.seed}`
+
+const inputOf = (values: ReadonlyArray<unknown>): string => values.map(show).join(', ')
+
+const erredOf = (
+  law: string,
+  values: ReadonlyArray<unknown>,
+  cause: unknown,
+  step: LawBreach['observed'],
+): LawErred =>
+  new LawErred({
+    law,
+    kind: errorKindOf(cause),
+    observed: [['input', inputOf(values)], ...step, ['error', truncated(String(cause))]],
+    cause,
+  })
+
+const defectOf = (law: string, values: ReadonlyArray<unknown>, error: unknown): LawErred =>
+  error instanceof CodecDefect
+    ? erredOf(law, values, error.cause, [['step', error.step]])
+    : erredOf(law, values, error, [])
+
+const stepFailureOf = (
+  law: string,
+  values: ReadonlyArray<unknown>,
+  error: unknown,
+): LawErred | LawDrawFailed =>
+  isSampleError(error)
+    ? new LawDrawFailed({ law, kind: 'Exhausted', detail: sampleDetailOf(error) })
+    : defectOf(law, values, error)
 
 const lawStep = <V extends ReadonlyArray<unknown>, E>(
   law: string,
   values: V,
   judge: (values: V) => Effect.Effect<LawVerdict, E>,
-  note: (verdict: LawVerdict) => void,
-): Effect.Effect<boolean, LawErred> =>
+  note: (values: V, verdict: LawVerdict) => void,
+): Effect.Effect<boolean, LawErred | LawDrawFailed> =>
   judge(values).pipe(
-    Effect.catchCause((cause) =>
-      Effect.fail(new LawErred({ law, counterexample: Formatter.format(values), detail: detailOf(cause) }))
-    ),
+    Effect.catchCause((cause) => Effect.fail(stepFailureOf(law, values, Cause.squash(cause)))),
     Effect.map((verdict) => {
-      note(verdict)
+      note(values, verdict)
       return verdict.holds
     }),
   )
 
-type Falsified<A> = Arbitrary.Falsified<A, LawErred>
+type Falsified<A> = Arbitrary.Falsified<A, LawErred | LawDrawFailed>
 
 type Unchecked = Arbitrary.Exhausted | Arbitrary.ReplayMismatch
 
 type Unsuccessful<A> = Falsified<A> | Unchecked
 
-const falsifiedOf = <A>(law: string, result: Falsified<A>): LawFailure =>
+type BreachOf<A> = (values: A) => LawBreach
+
+const relationFalse = (values: ReadonlyArray<unknown>): LawBroken =>
+  broken('RelationFalse', [['input', inputOf(values)]])
+
+const falsifiedOf = <A>(law: string, result: Falsified<A>, breachOf: BreachOf<A>): LawFailure =>
   result.failure._tag === 'PropertyError'
     ? result.failure.error
-    : new LawRefuted({ law, counterexample: Formatter.format(result.shrunkInput) })
+    : new LawRefuted({ law, ...breachOf(result.shrunkInput) })
 
 const uncheckedOf = (law: string, result: Unchecked): LawFailure =>
-  new LawDrawFailed({ law, detail: Arbitrary.formatCheckFailure(result) ?? result._tag })
+  new LawDrawFailed({ law, kind: 'Exhausted', detail: Arbitrary.formatCheckFailure(result) ?? result._tag })
 
-const failureOf = <A>(law: string, result: Unsuccessful<A>): LawFailure =>
-  result._tag === 'Falsified' ? falsifiedOf(law, result) : uncheckedOf(law, result)
+const failureOf = <A>(law: string, result: Unsuccessful<A>, breachOf: BreachOf<A>): LawFailure =>
+  result._tag === 'Falsified' ? falsifiedOf(law, result, breachOf) : uncheckedOf(law, result)
 
 /** Runs one law and answers whether any draw was an instance of the relation it states. */
 const checkLaw = async <G extends Gens, E>(
@@ -111,17 +181,23 @@ const checkLaw = async <G extends Gens, E>(
   runs: number,
 ): Promise<boolean> => {
   const arbitrary = arbitraryOrFailed(law, of)
+  const breaches = new Map<Values<G>, LawBreach>()
   let instanced = false
-  const note = (verdict: LawVerdict): void => {
+  const noteHeld = (verdict: LawHeld): void => {
     if (verdict.instance) instanced = true
   }
+  const note = (values: Values<G>, verdict: LawVerdict): void => {
+    if (verdict.holds) return noteHeld(verdict)
+    breaches.set(values, verdict.breach)
+  }
+  const breachOf = (values: Values<G>): LawBreach => breaches.get(values) ?? relationFalse(values).breach
   const result = await Effect.runPromise(
     Arbitrary.checkEffect(arbitrary, (values) => lawStep(law, values, judge, note), {
       runs,
       size: LAW_MAX_SIZE,
     }),
   )
-  if (result._tag !== 'Passed') throw failureOf(law, result)
+  if (result._tag !== 'Passed') throw failureOf(law, result, breachOf)
   return instanced
 }
 
@@ -140,7 +216,8 @@ const register = (name: string, run: (context: SkipContext) => Promise<void>): v
   it(name, { meta: { effectVitestMarked: true } }, run)
 }
 
-const asVerdict = (holds: boolean): LawVerdict => ({ holds, instance: true })
+const asVerdict = (holds: boolean, values: ReadonlyArray<unknown>): LawVerdict =>
+  holds ? { holds, instance: true } : relationFalse(values)
 
 export const prop = <const G extends Gens, S>(
   name: string,
@@ -151,7 +228,7 @@ export const prop = <const G extends Gens, S>(
     await checkLaw(
       name,
       spec.of,
-      (values) => Effect.sync(() => asVerdict(holds(spec.subject, values))),
+      (values) => Effect.sync(() => asVerdict(holds(spec.subject, values), values)),
       runsOf(spec.runs),
     )
   })
@@ -165,9 +242,19 @@ export const effectProp = <const G extends Gens, S, E>(
     await checkLaw(
       name,
       spec.of,
-      (values) => Effect.suspend(() => holds(spec.subject, values)).pipe(Effect.map(asVerdict)),
+      (values) => Effect.suspend(() => holds(spec.subject, values)).pipe(Effect.map((held) => asVerdict(held, values))),
       runsOf(spec.runs),
     )
+  })
+
+/** Registers an effectful law whose failure names what it saw. */
+export const effectLaw = <const G extends Gens, S, E>(
+  name: string,
+  spec: PropertySpec<G, S>,
+  judge: (subject: S, values: Values<G>) => Effect.Effect<LawVerdict, E>,
+): void =>
+  register(name, async () => {
+    await checkLaw(name, spec.of, (values) => Effect.suspend(() => judge(spec.subject, values)), runsOf(spec.runs))
   })
 
 /**

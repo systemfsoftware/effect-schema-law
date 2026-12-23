@@ -14,7 +14,7 @@ const invalidBudget = (received: unknown): Error =>
   new Error(
     `recursionBudget: expected { maxDepth: integer >= 1, depthSize: 'small' | 'medium' | 'large' }, received ${
       String(JSON.stringify(received))
-    }`,
+    }. Example: { maxDepth: 6, depthSize: 'small' }`,
   )
 
 const decodeBudget = (budget: unknown): RecursionBudget => {
@@ -82,11 +82,11 @@ const planOf = (
 ): { readonly union: SchemaAST.Union; readonly terminals: ReadonlyArray<SchemaAST.AST> } | string => {
   const union = innerUnionOf(suspendAst)
   if (!SchemaAST.isUnion(union)) {
-    return `recursionBudget: the suspended schema must be a Schema.Union, got ${union._tag}`
+    return `recursionBudget: expected Schema.suspend to return a Schema.Union, received a schema of kind ${union._tag}. Return Schema.Union([...]) from the suspend callback, or remove recursionBudget`
   }
   const terminals = terminalsFor(suspendAst, union)
   if (terminals.length === 0) {
-    return 'recursionBudget: every member of the recursive union reaches the cycle — no finite generation path'
+    return 'recursionBudget: every member of the union refers back to the union, so no finite value exists. Add a member that ends the recursion, e.g. Schema.TaggedStruct("Leaf", { value: Schema.String })'
   }
   return { union, terminals }
 }

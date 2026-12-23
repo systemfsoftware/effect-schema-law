@@ -2,14 +2,16 @@ import { defineRule } from '@oxlint/plugins'
 import type { Context, ESTree } from '@oxlint/plugins'
 import { isImportMetaVitestTest, resolveImportOrigin } from '@systemfsoftware/oxlint-import-origin'
 import {
-  ACTUAL,
+  actualFor,
   EXPECTED,
-  FIX,
+  fixFor,
   isRuntimeCodeFile,
   meta,
+  nameFor,
   UNRESOLVED_ACTUAL,
   UNRESOLVED_EXPECTED,
-  UNRESOLVED_FIX,
+  unresolvedFixFor,
+  unresolvedNameFor,
   WORKFLOW_FILE_BASENAME,
 } from './schema-declaration-location.config.js'
 import { isSchemaVocabularyOrigin } from './SchemaVocabulary.js'
@@ -721,8 +723,18 @@ export const schemaDeclarationLocation = defineRule({
             node: id,
             messageId,
             data: messageId === 'unresolvedSchemaChain'
-              ? { name, expected: UNRESOLVED_EXPECTED, actual: UNRESOLVED_ACTUAL, fix: UNRESOLVED_FIX }
-              : { name, expected: EXPECTED, actual: ACTUAL, fix: FIX },
+              ? {
+                name: unresolvedNameFor(name),
+                expected: UNRESOLVED_EXPECTED,
+                actual: UNRESOLVED_ACTUAL,
+                fix: unresolvedFixFor(name, basename),
+              }
+              : {
+                name: nameFor(name),
+                expected: EXPECTED,
+                actual: actualFor(name, basename),
+                fix: fixFor(name, basename),
+              },
           })
 
         const verdictReport = (id: ESTree.Node, name: string, verdict: SchemaVerdict): void => {

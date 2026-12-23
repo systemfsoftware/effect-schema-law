@@ -1,23 +1,34 @@
 import { createRuleTester } from './_tester.js'
 
+import {
+  DEFAULT_TAG,
+  errorFixFor,
+  EXPECTED_TAGGED_ERROR,
+  EXPECTED_TAGGED_STRUCT,
+  nameFor,
+  structFixFor,
+} from '../no-manual-tag-member.config.js'
 import { noManualTagMember } from '../no-manual-tag-member.js'
 
 const ruleTester = createRuleTester()
 
-const actual = 'a _tag property signature in a type position'
-const expectedTaggedStruct =
-  'S.TaggedStruct, deriving the type with S.Schema.Type, from effect (Schema as S from "effect")'
-const expectedTaggedError = 'S.TaggedError from effect (Schema as S from "effect")'
-const fix =
-  "Ask first whether the union earns its existence: if no consumer distinguishes the variants, delete all but one; if every construction site already knows its variant, call those operations by name and delete the union with its dispatcher. If it survives and its members are encodable, derive the tag from a schema base (const XBase = S.TaggedStruct('X', { ... }); type X = S.Schema.Type<typeof XBase> & { ... }), placing that base in a *.schema.ts or in the *.workflow.ts that owns it so schema-declaration-location stays satisfied. Only where a member cannot be encoded at all - an Effect, a Stream, a foreign prototype - inherit the tag from a module-scope carrier (const XTag = { _tag: 'X' } as const; type XTag = typeof XTag; interface X extends XTag), which forces no constructor and validates nothing"
-
-const forbidden = (name: string, expected: string) => ({
+const structTag = (ancestor: string | null, member: string, tag: string) => ({
   messageId: 'forbidden' as const,
   data: {
-    name,
-    expected,
-    actual,
-    fix,
+    name: nameFor(ancestor),
+    expected: EXPECTED_TAGGED_STRUCT,
+    actual: member,
+    fix: structFixFor(tag),
+  },
+})
+
+const errorTag = (ancestor: string, member: string, tag: string) => ({
+  messageId: 'forbidden' as const,
+  data: {
+    name: nameFor(ancestor),
+    expected: EXPECTED_TAGGED_ERROR,
+    actual: member,
+    fix: errorFixFor(tag),
   },
 })
 
@@ -85,10 +96,10 @@ ruleTester.run('no-manual-tag-member', noManualTagMember, {
         type Route = { readonly _tag: 'Reachable'; readonly statusCode: number } | { readonly _tag: 'Unavailable' }
       `,
       errors: [
-        forbidden('Route with a hand-written _tag member', expectedTaggedStruct),
+        structTag('Route', "readonly _tag: 'Reachable'", 'Reachable'),
         // The second variant has no sibling members: an empty sibling set is
         // not an error shape, so it must NOT get the TaggedError wording.
-        forbidden('Route with a hand-written _tag member', expectedTaggedStruct),
+        structTag('Route', "readonly _tag: 'Unavailable'", 'Unavailable'),
       ],
     },
     {
@@ -96,49 +107,49 @@ ruleTester.run('no-manual-tag-member', noManualTagMember, {
       code: `
         interface Err { readonly _tag: 'Err'; readonly message: string }
       `,
-      errors: [forbidden('Err with a hand-written _tag member', expectedTaggedError)],
+      errors: [errorTag('Err', "readonly _tag: 'Err'", 'Err')],
     },
     {
       name: 'Should_Report_Open_String_Tag_When_Type_Is_Not_A_Literal',
       code: `
         type Open = { readonly _tag: string }
       `,
-      errors: [forbidden('Open with a hand-written _tag member', expectedTaggedStruct)],
+      errors: [structTag('Open', 'readonly _tag: string', DEFAULT_TAG)],
     },
     {
       name: 'Should_Report_Union_Type_Tag_When_Value_Is_A_Union',
       code: `
         type Multi = { readonly _tag: 'A' | 'B' }
       `,
-      errors: [forbidden('Multi with a hand-written _tag member', expectedTaggedStruct)],
+      errors: [structTag('Multi', "readonly _tag: 'A' | 'B'", DEFAULT_TAG)],
     },
     {
       name: 'Should_Report_Const_Referenced_Tag_When_Type_Is_A_TypeQuery',
       code: `
         type Ref = { readonly _tag: typeof STEP_TAG }
       `,
-      errors: [forbidden('Ref with a hand-written _tag member', expectedTaggedStruct)],
+      errors: [structTag('Ref', 'readonly _tag: typeof STEP_TAG', DEFAULT_TAG)],
     },
     {
       name: 'Should_Name_The_Variable_When_Tag_Lives_In_Arrow_Return_Type',
       code: `
         const f = (o: O): { _tag: 'Stream'; stream: S } => o
       `,
-      errors: [forbidden('f with a hand-written _tag member', expectedTaggedStruct)],
+      errors: [structTag('f', "_tag: 'Stream'", 'Stream')],
     },
     {
       name: 'Should_Report_StringLiteral_Key_When_Key_Written_Quoted',
       code: `
         type K = { readonly '_tag': 'K' }
       `,
-      errors: [forbidden('K with a hand-written _tag member', expectedTaggedStruct)],
+      errors: [structTag('K', "readonly '_tag': 'K'", 'K')],
     },
     {
       name: 'Should_Report_Optional_Member_When_Tag_Is_Optional',
       code: `
         type Opt = { _tag?: 'Opt' }
       `,
-      errors: [forbidden('Opt with a hand-written _tag member', expectedTaggedStruct)],
+      errors: [structTag('Opt', "_tag?: 'Opt'", 'Opt')],
     },
     {
       name: 'Should_Use_Anonymous_Name_When_No_Named_Ancestor_Binding_Exists',
@@ -146,7 +157,7 @@ ruleTester.run('no-manual-tag-member', noManualTagMember, {
         consume<{ _tag: 'A' }>()
       `,
       errors: [
-        forbidden('an anonymous type literal with a hand-written _tag member', expectedTaggedStruct),
+        structTag(null, "_tag: 'A'", 'A'),
       ],
     },
     {
@@ -154,14 +165,14 @@ ruleTester.run('no-manual-tag-member', noManualTagMember, {
       code: `
         type Computed = { ['_tag']: 'Computed' }
       `,
-      errors: [forbidden('Computed with a hand-written _tag member', expectedTaggedStruct)],
+      errors: [structTag('Computed', "['_tag']: 'Computed'", 'Computed')],
     },
     {
       name: 'Should_Report_Tag_When_ReturnType_Of_A_NamedFunctionDeclaration',
       code: `
         function parse(): { readonly _tag: 'Ok' } { return { _tag: 'Ok' } }
       `,
-      errors: [forbidden('parse with a hand-written _tag member', expectedTaggedStruct)],
+      errors: [structTag('parse', "readonly _tag: 'Ok'", 'Ok')],
     },
   ],
 })

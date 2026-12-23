@@ -7,11 +7,14 @@ import { afterAll } from 'vitest'
 import { createRuleTester } from './_tester.js'
 
 import {
-  BARREL_ACTUAL,
-  PURE_IMPORT_ACTUAL,
+  barrelActualFor,
+  DYNAMIC_SOURCE,
   PURE_IMPORT_EXPECTED,
   PURE_IMPORT_FIX,
-  RUNTIME_USE_ACTUAL,
+  pureImportActualFor,
+  RUNTIME_USE_EXPECTED,
+  RUNTIME_USE_FIX,
+  RUNTIME_USE_NAME,
 } from '../schema-file-imports-pure-modules-only.config.js'
 import { schemaFileImportsPureModulesOnly } from '../schema-file-imports-pure-modules-only.js'
 
@@ -20,9 +23,9 @@ const ruleTester = createRuleTester()
 const importError = (source: string) => ({
   messageId: 'nonPureImport',
   data: {
-    name: 'a value import',
+    name: 'This value import',
     expected: PURE_IMPORT_EXPECTED,
-    actual: PURE_IMPORT_ACTUAL.replace('{{source}}', source),
+    actual: pureImportActualFor(source),
     fix: PURE_IMPORT_FIX,
   },
 })
@@ -30,44 +33,44 @@ const importError = (source: string) => ({
 const barrelError = (source: string, names: string) => ({
   messageId: 'nonPureImport',
   data: {
-    name: 'a value import',
+    name: 'This value import',
     expected: PURE_IMPORT_EXPECTED,
-    actual: BARREL_ACTUAL.replace('{{source}}', source).replace('{{names}}', names),
+    actual: barrelActualFor(source, [names]),
     fix: PURE_IMPORT_FIX,
   },
 })
 
 const barrelReexportError = (source: string, names: string) => ({
   ...barrelError(source, names),
-  data: { ...barrelError(source, names).data, name: 'a re-export' },
+  data: { ...barrelError(source, names).data, name: 'This re-export' },
 })
 
 const reexportError = (source: string) => ({
   messageId: 'nonPureImport',
   data: {
-    name: 'a re-export',
+    name: 'This re-export',
     expected: PURE_IMPORT_EXPECTED,
-    actual: PURE_IMPORT_ACTUAL.replace('{{source}}', source),
+    actual: pureImportActualFor(source),
     fix: PURE_IMPORT_FIX,
   },
 })
 
-const dynamicImportError = (source: string) => ({
+const dynamicImportError = (source: string | null) => ({
   messageId: 'nonPureImport',
   data: {
-    name: 'a dynamic import',
+    name: 'This dynamic import',
     expected: PURE_IMPORT_EXPECTED,
-    actual: PURE_IMPORT_ACTUAL.replace('{{source}}', source),
+    actual: pureImportActualFor(source),
     fix: PURE_IMPORT_FIX,
   },
 })
 
-const requireError = (source: string) => ({
+const requireError = (source: string | null) => ({
   messageId: 'nonPureImport',
   data: {
-    name: 'a require call',
+    name: 'This require call',
     expected: PURE_IMPORT_EXPECTED,
-    actual: PURE_IMPORT_ACTUAL.replace('{{source}}', source),
+    actual: pureImportActualFor(source),
     fix: PURE_IMPORT_FIX,
   },
 })
@@ -76,13 +79,13 @@ const runtimeError = (name: string, use: string) => ({
   messageId: 'nonPureImport',
   data: {
     name,
-    expected: PURE_IMPORT_EXPECTED,
-    actual: RUNTIME_USE_ACTUAL.replace('{{use}}', use),
-    fix: PURE_IMPORT_FIX,
+    expected: RUNTIME_USE_EXPECTED,
+    actual: use,
+    fix: RUNTIME_USE_FIX,
   },
 })
 
-const memberError = (use: string) => runtimeError('a use of Runtime', use)
+const memberError = (use: string) => runtimeError(RUNTIME_USE_NAME, use)
 
 const SCHEMA_FILE = '/repo/pkg/src/domain.schema.ts'
 
@@ -313,7 +316,7 @@ export { x }`,
       code: `import { Runtime } from 'effect'
 export const run = Runtime.makeRunMain(() => {})`,
       filename: SCHEMA_FILE,
-      errors: [memberError('`Runtime.makeRunMain`')],
+      errors: [memberError('Runtime.makeRunMain')],
     },
     {
       name: 'Should_Report_When_RuntimeTeardownAndReadersAreUsed',
@@ -321,10 +324,10 @@ export const run = Runtime.makeRunMain(() => {})`,
 export const x = [Runtime.defaultTeardown, Runtime.InterruptExitCode, Runtime.getErrorExitCode, Runtime.getErrorReported]`,
       filename: SCHEMA_FILE,
       errors: [
-        memberError('`Runtime.defaultTeardown`'),
-        memberError('`Runtime.InterruptExitCode`'),
-        memberError('`Runtime.getErrorExitCode`'),
-        memberError('`Runtime.getErrorReported`'),
+        memberError('Runtime.defaultTeardown'),
+        memberError('Runtime.InterruptExitCode'),
+        memberError('Runtime.getErrorExitCode'),
+        memberError('Runtime.getErrorReported'),
       ],
     },
     {
@@ -338,10 +341,10 @@ const { makeRunMain } = Runtime
 export const x = [R, spread, makeRunMain]`,
       filename: SCHEMA_FILE,
       errors: [
-        memberError('`Runtime` as a value'),
-        memberError('`Runtime` as a value'),
-        memberError('`Runtime` as a value'),
-        memberError('`Runtime` as a value'),
+        memberError('Runtime used as a value'),
+        memberError('Runtime used as a value'),
+        memberError('Runtime used as a value'),
+        memberError('Runtime used as a value'),
       ],
     },
     {
@@ -351,28 +354,28 @@ export class Failed extends Error {
   readonly [Runtime['errorExitCode']] = 2
 }`,
       filename: SCHEMA_FILE,
-      errors: [memberError('a computed member of `Runtime`')],
+      errors: [memberError('a computed member of Runtime')],
     },
     {
       name: 'Should_Report_When_RuntimeNamedImportIsNotAnErrorMarker',
       code: `import { errorExitCode, makeRunMain } from 'effect/Runtime'
 export const x = [errorExitCode, makeRunMain]`,
       filename: SCHEMA_FILE,
-      errors: [runtimeError('a value import', '`makeRunMain` from effect/Runtime')],
+      errors: [runtimeError('This value import', 'makeRunMain from effect/Runtime')],
     },
     {
       name: 'Should_Report_When_RootRuntimeIsImportedButNeverUsed',
       code: `import { Runtime, Schema } from 'effect'
 export const S = Schema.String`,
       filename: SCHEMA_FILE,
-      errors: [memberError('an unused import of `Runtime`')],
+      errors: [memberError('an unused import of Runtime')],
     },
     {
       name: 'Should_Report_When_RuntimeNamespaceIsImportedButNeverUsed',
       code: `import * as R from 'effect/Runtime'
 export const x = 1`,
       filename: SCHEMA_FILE,
-      errors: [memberError('an unused import of `R`')],
+      errors: [memberError('an unused import of R')],
     },
     {
       name: 'Should_Report_When_RuntimeIsImportedForSideEffectsOnly',
@@ -387,7 +390,7 @@ export const x = 1`,
       code: `import { Runtime as R } from 'effect'
 export const run = R.makeRunMain(() => {})`,
       filename: SCHEMA_FILE,
-      errors: [memberError('`R.makeRunMain`')],
+      errors: [memberError('R.makeRunMain')],
     },
     {
       name: 'Should_Report_When_EffectBarrelIsImportedDynamicallyOrRequired',
@@ -401,14 +404,14 @@ export const b = require('effect')`,
       code: `import R = require('effect/Runtime')
 export const run = R.makeRunMain(() => {})`,
       filename: SCHEMA_FILE,
-      errors: [memberError('`R.makeRunMain`')],
+      errors: [memberError('R.makeRunMain')],
     },
     {
       name: 'Should_Report_When_IoModuleIsImportedWithImportEquals',
       code: `import fs = require('node:fs')
 export const x = fs`,
       filename: SCHEMA_FILE,
-      errors: [{ ...importError('node:fs'), data: { ...importError('node:fs').data, name: 'a require import' } }],
+      errors: [{ ...importError('node:fs'), data: { ...importError('node:fs').data, name: 'This require import' } }],
     },
     {
       name: 'Should_Report_When_ImportEqualsAliasesARuntimeMember',
@@ -416,7 +419,7 @@ export const x = fs`,
 import run = Runtime.makeRunMain
 export const x = run`,
       filename: SCHEMA_FILE,
-      errors: [memberError('`Runtime` as a value')],
+      errors: [memberError('Runtime used as a value')],
     },
     {
       name: 'Should_Report_When_RuntimeIsLoadedThroughAMemberRequire',
@@ -445,7 +448,7 @@ export const b = require.main.require('effect/Runtime')`,
       code: `import Runtime from 'effect/Runtime'
 export const x = Runtime`,
       filename: SCHEMA_FILE,
-      errors: [runtimeError('a value import', 'a default import of effect/Runtime')],
+      errors: [runtimeError('This value import', 'a default import of effect/Runtime')],
     },
     {
       name: 'Should_Report_When_RuntimeIsReachedDynamicallyOrReExported',
@@ -595,7 +598,7 @@ export const x = loaded`,
 const loaded = import(name)
 export const x = loaded`,
       filename: SCHEMA_FILE,
-      errors: [dynamicImportError('<dynamic>')],
+      errors: [dynamicImportError(DYNAMIC_SOURCE)],
     },
     {
       name: 'Should_Report_When_DynamicImportIsKeyedToANonPositiveGuard',
@@ -618,7 +621,7 @@ export const x = fs`,
 const fs = require(name)
 export const x = fs`,
       filename: SCHEMA_FILE,
-      errors: [requireError('<dynamic>')],
+      errors: [requireError(DYNAMIC_SOURCE)],
     },
   ],
 })

@@ -2,7 +2,6 @@ import { createRuleTester } from './_tester.js'
 
 import {
   CHECK_SITE_NAME,
-  EXPORTED_FIX,
   EXPORTED_NAME,
   MISSING_ACTUAL,
   MISSING_EXPECTED,
@@ -25,7 +24,7 @@ const discardsError = () => ({
 
 const exportedDiscardsError = () => ({
   messageId: 'filterDiscards',
-  data: { name: EXPORTED_NAME, expected: MISSING_EXPECTED, actual: MISSING_ACTUAL, fix: EXPORTED_FIX },
+  data: { name: EXPORTED_NAME, expected: MISSING_EXPECTED, actual: MISSING_ACTUAL, fix: MISSING_FIX },
 })
 
 const residualError = () => ({

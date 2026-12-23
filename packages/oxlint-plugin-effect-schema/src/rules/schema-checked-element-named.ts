@@ -1,13 +1,9 @@
 import { defineRule } from '@oxlint/plugins'
 import type { Context, ESTree } from '@oxlint/plugins'
 import { originFinalMember, resolveImportOrigin } from '@systemfsoftware/oxlint-import-origin'
-import {
-  CHECKED_ELEMENT_ACTUAL,
-  CHECKED_ELEMENT_EXPECTED,
-  CHECKED_ELEMENT_FIX,
-  meta,
-} from './schema-checked-element-named.config.js'
+import { CHECKED_ELEMENT_EXPECTED, fixFor, meta, nameFor } from './schema-checked-element-named.config.js'
 import { isSchemaVocabularyOrigin } from './SchemaVocabulary.js'
+import { snippetOf } from './source-snippet.js'
 
 export type MessageIds = 'anonymousCheckedElement'
 
@@ -122,10 +118,10 @@ export const schemaCheckedElementNamed = defineRule({
         node: found,
         messageId: 'anonymousCheckedElement',
         data: {
-          name: `an anonymous checked element in ${combinator}`,
+          name: nameFor(combinator),
           expected: CHECKED_ELEMENT_EXPECTED,
-          actual: CHECKED_ELEMENT_ACTUAL,
-          fix: CHECKED_ELEMENT_FIX,
+          actual: snippetOf(context, found),
+          fix: fixFor(combinator),
         },
       })
     }

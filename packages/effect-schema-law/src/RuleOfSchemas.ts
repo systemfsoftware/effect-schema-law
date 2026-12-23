@@ -12,22 +12,31 @@ import {
 } from 'effect'
 import * as Arbitrary from 'effect/Arbitrary'
 import { TestRunner } from 'vitest'
-import { type CodecStep, decodeStep, encodeStep } from './codec-step.js'
+import { type CodecNonValue, type CodecStep, decodeStep, encodeStep } from './codec-step.js'
 import { LawDrawFailed, LawErred, LawRefuted } from './law-failure.schema.js'
 import {
+  broken,
   instancedProp,
   LAW_MAX_SIZE,
+  type LawBreach,
+  type LawBroken,
   type LawVerdict,
   notRunProp,
   prop,
   runLaw,
+  show,
   skipIfUninstanced,
 } from './property.js'
 
 /** What a full round trip of one `Type` value found. `back` is present only when the draw was an instance. */
 type RoundTrip<A> =
-  | { readonly holds: boolean; readonly instance: true; readonly back: A }
-  | { readonly holds: boolean; readonly instance: false }
+  | { readonly holds: true; readonly instance: true; readonly back: A }
+  | { readonly holds: true; readonly instance: false }
+  | LawBroken
+
+type HeldTrip<A> = Exclude<RoundTrip<A>, LawBroken>
+
+type Observed = LawBreach['observed']
 
 interface LawSubject<A, I> {
   readonly schema: S.Codec<A, I>
@@ -43,96 +52,163 @@ const subjectOf = <A, I>(schema: S.Codec<A, I>): LawSubject<A, I> => ({
 
 const noRoundTrip = <A>(): RoundTrip<A> => ({ holds: true, instance: false })
 
-const failedRoundTrip = <A>(): RoundTrip<A> => ({ holds: false, instance: false })
+const nonValueRoundTrip = <A>(
+  step: CodecNonValue,
+  kind: 'EncodeIssue' | 'DecodeIssue',
+  observed: Observed,
+): RoundTrip<A> => step._tag === 'Refused' ? noRoundTrip() : broken(kind, [...observed, ['issue', step.issue]])
 
-const nonValueRoundTrip = <A>(step: CodecStep<unknown>): RoundTrip<A> =>
-  step._tag === 'Refused' ? noRoundTrip() : failedRoundTrip()
+const showFailure = (step: CodecNonValue): string =>
+  step._tag === 'Refused' ? 'refused (every issue is Forbidden)' : `failed: ${step.issue}`
+
+const showStep = (step: CodecStep<unknown>): string => step._tag === 'Value' ? show(step.value) : showFailure(step)
 
 const allOf = (conditions: ReadonlyArray<boolean>): boolean => conditions.every((condition) => condition)
 
 const anyOf = (conditions: ReadonlyArray<boolean>): boolean => conditions.some((condition) => condition)
 
-const reencodedMatches = <A, I>(subject: LawSubject<A, I>, back: A, encoded: I): boolean => {
+const sameEncoded = <A, I>(subject: LawSubject<A, I>, reencoded: CodecStep<I>, encoded: I): boolean =>
+  reencoded._tag === 'Value' ? subject.encodedEq(reencoded.value, encoded) : false
+
+const reencodedRoundTrip = <A, I>(
+  subject: LawSubject<A, I>,
+  encoded: I,
+  back: A,
+  observed: Observed,
+): RoundTrip<A> => {
   const reencoded = encodeStep(subject.schema)(back)
-  return reencoded._tag === 'Value' ? subject.encodedEq(reencoded.value, encoded) : false
+  return sameEncoded(subject, reencoded, encoded)
+    ? { holds: true, instance: true, back }
+    : broken('ReencodeChanged', [...observed, ['re-encoded', showStep(reencoded)]])
 }
 
-const completedRoundTrip = <A, I>(subject: LawSubject<A, I>, value: A, encoded: I, back: A): RoundTrip<A> => ({
-  holds: allOf([subject.typeEq(back, value), reencodedMatches(subject, back, encoded)]),
-  instance: true,
-  back,
-})
+const completedRoundTrip = <A, I>(
+  subject: LawSubject<A, I>,
+  value: A,
+  encoded: I,
+  back: A,
+  observed: Observed,
+): RoundTrip<A> => {
+  const decoded: Observed = [...observed, ['decoded', show(back)]]
+  return subject.typeEq(back, value)
+    ? reencodedRoundTrip(subject, encoded, back, decoded)
+    : broken('RoundTripChanged', decoded)
+}
 
-const decodedRoundTrip = <A, I>(subject: LawSubject<A, I>, value: A, encoded: I): RoundTrip<A> => {
+const decodedRoundTrip = <A, I>(
+  subject: LawSubject<A, I>,
+  value: A,
+  encoded: I,
+  observed: Observed,
+): RoundTrip<A> => {
   const decoded = decodeStep(subject.schema)(encoded)
   return decoded._tag === 'Value'
-    ? completedRoundTrip(subject, value, encoded, decoded.value)
-    : nonValueRoundTrip(decoded)
+    ? completedRoundTrip(subject, value, encoded, decoded.value, observed)
+    : nonValueRoundTrip(decoded, 'DecodeIssue', observed)
 }
 
 /** R5: encode `value` and decode what it produced; a refusal means the value has no round trip to state. */
 const roundTripOf = <A, I>(subject: LawSubject<A, I>, value: A): RoundTrip<A> => {
+  const input: Observed = [['input', show(value)]]
   const encoded = encodeStep(subject.schema)(value)
-  return encoded._tag === 'Value' ? decodedRoundTrip(subject, value, encoded.value) : nonValueRoundTrip(encoded)
+  return encoded._tag === 'Value'
+    ? decodedRoundTrip(subject, value, encoded.value, [...input, ['encoded', show(encoded.value)]])
+    : nonValueRoundTrip(encoded, 'EncodeIssue', input)
 }
 
-const backOption = <A>(trip: RoundTrip<A>): Option.Option<A> => trip.instance ? Option.some(trip.back) : Option.none()
+const backOption = <A>(trip: HeldTrip<A>): Option.Option<A> => trip.instance ? Option.some(trip.back) : Option.none()
 
-const distinctnessHolds = <A, I>(
+const distinctnessBreach = <A, I>(
   subject: LawSubject<A, I>,
-  left: RoundTrip<A>,
-  right: RoundTrip<A>,
+  left: HeldTrip<A>,
+  right: HeldTrip<A>,
   value: A,
   twin: A,
-): boolean =>
-  Option.match(Option.all([backOption(left), backOption(right)]), {
-    onNone: () => true,
-    onSome: ([leftBack, rightBack]) => subject.typeEq(leftBack, rightBack) === subject.typeEq(value, twin),
-  })
+): Option.Option<LawBroken> =>
+  Option.all([backOption(left), backOption(right)]).pipe(
+    Option.filter(([leftBack, rightBack]) => subject.typeEq(leftBack, rightBack) !== subject.typeEq(value, twin)),
+    Option.map(([leftBack, rightBack]) =>
+      broken('EqualityChanged', [
+        ['first input', show(value)],
+        ['second input', show(twin)],
+        ['first decoded', show(leftBack)],
+        ['second decoded', show(rightBack)],
+      ])
+    ),
+  )
 
 const encodeLawVerdict = <A, I>(subject: LawSubject<A, I>, refusalTitle: boolean, value: A): LawVerdict => {
   const trip = roundTripOf(subject, value)
-  return { holds: trip.holds, instance: refusalTitle ? true : trip.instance }
+  return trip.holds ? { holds: true, instance: anyOf([refusalTitle, trip.instance]) } : trip
+}
+
+const heldPairVerdict = <A, I>(
+  subject: LawSubject<A, I>,
+  refusalTitle: boolean,
+  [value, twin]: readonly [A, A],
+  left: HeldTrip<A>,
+  right: HeldTrip<A>,
+): LawVerdict =>
+  Option.getOrElse(
+    distinctnessBreach(subject, left, right, value, twin),
+    (): LawVerdict => ({ holds: true, instance: anyOf([refusalTitle, left.instance, right.instance]) }),
+  )
+
+const pairAfterLeft = <A, I>(
+  subject: LawSubject<A, I>,
+  refusalTitle: boolean,
+  pair: readonly [A, A],
+  left: HeldTrip<A>,
+): LawVerdict => {
+  const right = roundTripOf(subject, pair[1])
+  return right.holds ? heldPairVerdict(subject, refusalTitle, pair, left, right) : right
 }
 
 const pairLawVerdict = <A, I>(subject: LawSubject<A, I>, refusalTitle: boolean, value: A, twin: A): LawVerdict => {
   const left = roundTripOf(subject, value)
-  const right = roundTripOf(subject, twin)
-  return {
-    holds: allOf([left.holds, right.holds, distinctnessHolds(subject, left, right, value, twin)]),
-    instance: refusalTitle ? true : anyOf([left.instance, right.instance]),
-  }
+  return left.holds ? pairAfterLeft(subject, refusalTitle, [value, twin], left) : left
 }
 
-const decodedTwice = <A, I>(subject: LawSubject<A, I>, first: A, second: A): LawVerdict => {
-  const accepted = roundTripOf(subject, first)
-  return { holds: allOf([subject.typeEq(first, second), accepted.holds]), instance: true }
-}
+const unstable = (
+  kind: 'DecodeUnstable' | 'EncodeUnstable',
+  input: unknown,
+  first: CodecStep<unknown>,
+  second: CodecStep<unknown>,
+): LawBroken => broken(kind, [['input', show(input)], ['first', showStep(first)], ['second', showStep(second)]])
 
-const sameOutcome = <A>(first: CodecStep<A>, second: CodecStep<A>): boolean => first._tag === second._tag
+const equalValues = <A>(first: A, second: CodecStep<A>, equal: Equivalence.Equivalence<A>): boolean =>
+  second._tag === 'Value' ? equal(first, second.value) : false
 
-const decodedSecond = <A, I>(subject: LawSubject<A, I>, first: A, second: CodecStep<A>): LawVerdict =>
-  second._tag === 'Value' ? decodedTwice(subject, first, second.value) : { holds: false, instance: false }
+const sameOutcome = <A>(
+  first: CodecStep<A>,
+  second: CodecStep<A>,
+  equal: Equivalence.Equivalence<A>,
+): boolean => first._tag === 'Value' ? equalValues(first.value, second, equal) : first._tag === second._tag
+
+const decodedFrom = (input: unknown, verdict: LawVerdict): LawVerdict =>
+  verdict.holds
+    ? verdict
+    : broken(verdict.breach.kind, [['decoded from', show(input)], ...verdict.breach.observed])
+
+const acceptedVerdict = <A, I>(subject: LawSubject<A, I>, input: I, step: CodecStep<A>): LawVerdict =>
+  step._tag === 'Value'
+    ? decodedFrom(input, encodeLawVerdict(subject, true, step.value))
+    : { holds: true, instance: false }
 
 const decodeLawVerdict = <A, I>(subject: LawSubject<A, I>, input: I): LawVerdict => {
   const first = decodeStep(subject.schema)(input)
   const second = decodeStep(subject.schema)(input)
-  return first._tag === 'Value'
-    ? decodedSecond(subject, first.value, second)
-    : { holds: sameOutcome(first, second), instance: false }
+  return sameOutcome(first, second, subject.typeEq)
+    ? acceptedVerdict(subject, input, first)
+    : unstable('DecodeUnstable', input, first, second)
 }
-
-const encodedSecond = <A, I>(subject: LawSubject<A, I>, first: I, second: CodecStep<I>): LawVerdict =>
-  second._tag === 'Value'
-    ? { holds: subject.encodedEq(first, second.value), instance: true }
-    : { holds: false, instance: false }
 
 const encodeDeterminismVerdict = <A, I>(subject: LawSubject<A, I>, value: A): LawVerdict => {
   const first = encodeStep(subject.schema)(value)
   const second = encodeStep(subject.schema)(value)
-  return first._tag === 'Value'
-    ? encodedSecond(subject, first.value, second)
-    : { holds: sameOutcome(first, second), instance: false }
+  return sameOutcome(first, second, subject.encodedEq)
+    ? { holds: true, instance: first._tag === 'Value' }
+    : unstable('EncodeUnstable', value, first, second)
 }
 
 const SAMPLE_VALUES = 3
@@ -263,15 +339,16 @@ export interface RuleOfSchemasOptions {
 const SINGLE_INHABITANT_REASON = 'single-inhabitant schema: a constant codec is correct'
 
 const NO_ROUND_TRIP_REASON =
-  'no drawn value completed a round trip: every value the generator drew was refused by the codec'
+  'the codec refused every generated value, so no round trip was tested. If the schema should work in both directions, replace SchemaGetter.forbidden with a real transformation'
 
 const FULLY_ONE_WAY_REASON =
-  'the codec refused every sampled value in one direction, so the schema has no round trip to test; only the law for its working direction runs'
+  'one-way schema: one direction refused every sampled value, so there is no round trip to test. If both directions should work, replace SchemaGetter.forbidden with a real transformation'
 
 const NO_DECODE_REASON =
-  'no drawn Encoded value decoded: declare the wire format on the Encoded side so the generator can draw it, or write the transformation over the parsed value; until then only examples or contract cases exercise the decoder'
+  'no generated Encoded value decoded, so the decoder was not tested. If decode is forbidden, this is expected. Otherwise describe the accepted input on the Encoded side, e.g. S.String.check(S.isPattern(/^\\d+$/)), so the generator can produce it'
 
-const NO_ENCODE_REASON = 'no drawn value encoded: every value the Type side generated was refused by the encoder'
+const NO_ENCODE_REASON =
+  'no generated value encoded, so the encoder was not tested. If encode is forbidden, this is expected. Otherwise add a check on the Type side that accepts only values encode can handle'
 
 const budgetOf = (options: RuleOfSchemasOptions | undefined): number | undefined =>
   options === undefined ? undefined : options.runs
@@ -361,16 +438,11 @@ const registerSurvivingLaws = <A, I>(
   registerEncodeLawIfRefused(name, subject, observation.decodeRefusals > 0, runs)
 }
 
-const singleInhabitantVerdict = <A, I>(subject: LawSubject<A, I>, value: A): LawVerdict => {
-  const trip = roundTripOf(subject, value)
-  return { holds: trip.holds, instance: trip.instance }
-}
-
 const registerSingleInhabitant = <A, I>(name: string, subject: LawSubject<A, I>): void => {
   instancedProp(
     `∀x_${name}_=x (${SINGLE_INHABITANT_REASON})`,
     { of: [subject.schema], subject },
-    (lawSubject, [value]) => singleInhabitantVerdict(lawSubject, value),
+    (lawSubject, [value]) => encodeLawVerdict(lawSubject, false, value),
     NO_ROUND_TRIP_REASON,
   )
 }
@@ -664,12 +736,14 @@ if (import.meta.vitest !== void 0) {
     },
     (subject, [value, twin]) =>
       subject.typeEq(value, twin) ||
-      !distinctnessHolds(
-        subject,
-        { holds: true, instance: true, back: value },
-        { holds: true, instance: true, back: value },
-        value,
-        twin,
+      Option.isSome(
+        distinctnessBreach(
+          subject,
+          { holds: true, instance: true, back: value },
+          { holds: true, instance: true, back: value },
+          value,
+          twin,
+        ),
       ),
   )
 
@@ -804,6 +878,15 @@ if (import.meta.vitest !== void 0) {
     })
   })
 
+  const shows = (error: LawRefuted | LawErred, label: string, text: string): boolean =>
+    error.observed.some(([shown, value]) => shown === label && value.includes(text))
+
+  const refutedAs = (kind: LawRefuted['kind'], label: string, text: string) => (error: unknown): boolean =>
+    error instanceof LawRefuted ? allOf([error.kind === kind, shows(error, label, text)]) : false
+
+  const erredAs = (kind: LawErred['kind'], step: 'encode' | 'decode') => (error: unknown): boolean =>
+    error instanceof LawErred ? allOf([error.kind === kind, shows(error, 'step', step)]) : false
+
   it('Should_RefuteTheEncodeLaw_When_TheEncodeFailsWithANonForbiddenIssue', function*({ expect }) {
     const subject = subjectOf(InvalidEncode)
     yield* expect(encodeStep(subject.schema)('value')._tag).toEqual('Failed')
@@ -815,7 +898,10 @@ if (import.meta.vitest !== void 0) {
         5,
       ).then(() => undefined, (error: unknown) => error)
     )
-    yield* expect(rejection).toSatisfy((error) => error instanceof LawRefuted, 'the law refutes the draw')
+    yield* expect(rejection).toSatisfy(
+      refutedAs('EncodeIssue', 'issue', 'encode is broken'),
+      'the law names the breach and shows it',
+    )
   })
 
   it('Should_RefuteTheEncodeLaw_When_TheEncodedSideRejectsItsOwnEncoderOutput', function*({ expect }) {
@@ -829,7 +915,10 @@ if (import.meta.vitest !== void 0) {
         5,
       ).then(() => undefined, (error: unknown) => error)
     )
-    yield* expect(rejection).toSatisfy((error) => error instanceof LawRefuted, 'the law refutes the draw')
+    yield* expect(rejection).toSatisfy(
+      refutedAs('EncodeIssue', 'input', 'value'),
+      'the law names the breach and shows it',
+    )
   })
 
   it('Should_RefuteTheEncodeLaw_When_AForbiddenFieldSitsBesideAFailingField', function*({ expect }) {
@@ -843,7 +932,10 @@ if (import.meta.vitest !== void 0) {
         5,
       ).then(() => undefined, (error: unknown) => error)
     )
-    yield* expect(rejection).toSatisfy((error) => error instanceof LawRefuted, 'the law refutes the draw')
+    yield* expect(rejection).toSatisfy(
+      refutedAs('EncodeIssue', 'issue', 'broken'),
+      'the law names the breach and shows it',
+    )
   })
 
   it('Should_ReportLawErred_When_TheEncodeThrows', function*({ expect }) {
@@ -856,7 +948,7 @@ if (import.meta.vitest !== void 0) {
         5,
       ).then(() => undefined, (error: unknown) => error)
     )
-    yield* expect(rejection).toSatisfy((error) => error instanceof LawErred, 'the law reports the defect')
+    yield* expect(rejection).toSatisfy(erredAs('Threw', 'encode'), 'the law names the side that failed')
   })
 
   it('Should_RefuteTheRoundTrip_When_TheInverseIsWrongOnTheValuesThatEncode', function*({ expect }) {
@@ -870,7 +962,10 @@ if (import.meta.vitest !== void 0) {
         5,
       ).then(() => undefined, (error: unknown) => error)
     )
-    yield* expect(rejection).toSatisfy((error) => error instanceof LawRefuted, 'the law refutes the draw')
+    yield* expect(rejection).toSatisfy(
+      refutedAs('RoundTripChanged', 'decoded', ''),
+      'the law names the breach and shows it',
+    )
   })
 
   it('Should_RefuteTheRoundTrip_When_AUnionHoldsAForbiddenMemberAndABrokenTwoWayMember', function*({ expect }) {
@@ -884,7 +979,10 @@ if (import.meta.vitest !== void 0) {
         5,
       ).then(() => undefined, (error: unknown) => error)
     )
-    yield* expect(rejection).toSatisfy((error) => error instanceof LawRefuted, 'the law refutes the draw')
+    yield* expect(rejection).toSatisfy(
+      refutedAs('RoundTripChanged', 'decoded', ''),
+      'the law names the breach and shows it',
+    )
   })
 
   it('Should_RefuteTheDecodeLaw_When_TheDecoderReadsACounter', function*({ expect }) {
@@ -899,7 +997,10 @@ if (import.meta.vitest !== void 0) {
         5,
       ).then(() => undefined, (error: unknown) => error)
     )
-    yield* expect(rejection).toSatisfy((error) => error instanceof LawRefuted, 'the law refutes the draw')
+    yield* expect(rejection).toSatisfy(
+      refutedAs('DecodeUnstable', 'second', ''),
+      'the law names the breach and shows it',
+    )
   })
 
   it('Should_ReportLawErred_When_TheDecoderThrowsOnAnAdmittedInput', function*({ expect }) {
@@ -912,7 +1013,7 @@ if (import.meta.vitest !== void 0) {
         5,
       ).then(() => undefined, (error: unknown) => error)
     )
-    yield* expect(rejection).toSatisfy((error) => error instanceof LawErred, 'the law reports the defect')
+    yield* expect(rejection).toSatisfy(erredAs('Threw', 'decode'), 'the law names the side that failed')
   })
 
   it('Should_RefuteTheDecodeLaw_When_TheDecoderOutputItsOwnTypeRejects', function*({ expect }) {
@@ -926,7 +1027,10 @@ if (import.meta.vitest !== void 0) {
         5,
       ).then(() => undefined, (error: unknown) => error)
     )
-    yield* expect(rejection).toSatisfy((error) => error instanceof LawRefuted, 'the law refutes the draw')
+    yield* expect(rejection).toSatisfy(
+      refutedAs('EncodeIssue', 'decoded from', 'wire'),
+      'the law names the breach and shows it',
+    )
   })
 
   it('Should_ReportLawErred_When_TheGetterIsAsynchronous', function*({ expect }) {
@@ -939,7 +1043,7 @@ if (import.meta.vitest !== void 0) {
         5,
       ).then(() => undefined, (error: unknown) => error)
     )
-    yield* expect(rejection).toSatisfy((error) => error instanceof LawErred, 'the law reports the defect')
+    yield* expect(rejection).toSatisfy(erredAs('Asynchronous', 'encode'), 'the law names the side that failed')
   })
 
   it('Should_FailWithLawDrawFailed_When_TheEncodedSideHasNoDerivableArbitrary', function*({ expect }) {
@@ -952,7 +1056,10 @@ if (import.meta.vitest !== void 0) {
         5,
       ).then(() => undefined, (error: unknown) => error)
     )
-    yield* expect(rejection).toSatisfy((error) => error instanceof LawDrawFailed, 'the law reports the failed draw')
+    yield* expect(rejection).toSatisfy(
+      (error) => error instanceof LawDrawFailed && error.kind === 'NoGenerator',
+      'the law reports the failed draw',
+    )
   })
 
   it('Should_SkipWithItsReason_When_TheLawEvaluatedNoInstance', function*({ expect }) {
