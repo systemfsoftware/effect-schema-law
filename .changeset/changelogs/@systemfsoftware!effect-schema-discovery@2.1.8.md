@@ -1,10 +1,4 @@
----
-"@systemfsoftware/effect-schema-law": minor
-"@systemfsoftware/oxlint-plugin-effect-schema": minor
-"@systemfsoftware/effect-schema-vite": patch
-"@systemfsoftware/effect-schema-discovery": patch
-"@systemfsoftware/effect-schema-recursion-budget": patch
----
+# @systemfsoftware/effect-schema-discovery@2.1.8
 
 Every diagnostic now says what is wrong, what was found, and how to fix it.
 
