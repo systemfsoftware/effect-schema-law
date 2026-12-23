@@ -60,16 +60,19 @@ ruleOfSchemas('Email')(Email, { runs: 250 })
 
 ## One-way schemas
 
-A schema may forbid a direction with `SchemaGetter.forbidden`, and Effect reports the restriction as a `Forbidden` schema issue. A value the codec refuses to encode has no round trip, so the law holds for that value instead of refuting it. A value that encodes must still round-trip, and any failure that is not a `Forbidden` issue refutes as before.
+A schema may forbid a direction with `SchemaGetter.forbidden`, and Effect reports the restriction as a `Forbidden` schema issue. A schema that refuses every value in one direction has no round trip, so it spends no draws on one. It keeps the law for its working direction, and the report shows the round trip as skipped.
 
-The laws recognize a one-way schema from what the codec returns, never from a name, suffix, or annotation. At registration, a fixed sample of Type-side values decides how the Type-side laws are titled and which law for the surviving direction is registered:
+A schema that refuses only some values, such as an array of a decode-only element, keeps its round-trip laws. They hold for a value the codec refuses. A value that encodes must still round-trip, and any failure that is not a `Forbidden` issue refutes as before.
+
+The laws recognize a one-way schema from what the codec returns, never from a name, suffix, or annotation. At registration, a fixed sample of 33 Type-side values decides which laws are registered and how they are titled:
 
 - `∀x_<name>Enc_=x` and `∀x_<name>_=x` — no refusal was sampled; the schema is held to the round trip.
-- `∀x_<name>Enc_→Forbidden|=x` and `∀x_<name>_→Forbidden|=x` — a refusal was sampled; the values it refuses have no round trip to state.
+- `∀x_<name>Enc_→Forbidden|=x` and `∀x_<name>_→Forbidden|=x` — some sampled values were refused; the values it refuses have no round trip to state.
+- `∀x_<name>_=x (not run: all 33 sampled values refused)` — one direction refused every sampled value. This entry is always skipped and stands for both round-trip laws.
 - `∀i_<name>Dec_→Deterministic` — added when an encode refusal was sampled. `i` is drawn from `Schema.toEncoded(schema)`; decoding it twice must yield the same outcome and equivalent values, and a decoded value must be one the encode law accepts.
 - `∀x_<name>Enc_→Deterministic` — added when a decode refusal was sampled (an encode-only schema). Encoding `x` twice must yield the same outcome and equivalent encoded values.
 
-A verdict never depends on the sample: a refusal drawn at run time holds under either title. The sample only decides what the laws are called and whether the surviving-direction law exists.
+The verdict of a law that runs never depends on the sample: a refusal drawn at run time holds under either title. A codec that accepts only a few rare values can be sampled as one that refuses everything. Its round-trip laws then do not run, so give those values an example test.
 
 The generated laws do not prove that a one-way decode maps each input to the right value — a decoder that returns a constant passes them. That proof is an example, a property of its own, or an adapter's contract cases. Decode totality over the Encoded side is not required either: a decoder that refuses unwelcome input is a working codec.
 
