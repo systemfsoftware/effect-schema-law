@@ -14,7 +14,7 @@
 
 ## 4.0.0
 
-### Patch Changes
+### Major Changes
 
 - Updates the oxlint toolchain (oxlint ~1.98.0, oxlint-tsgolint 7.1.2000) paired with @effect/tsgo 0.79.0 whose bundled artifacts support them, and bumps TypeScript from 7.0.2 to 7.1.2. The packed `devDependencies` ranges move with the catalog; the public API is unchanged.
 
@@ -28,7 +28,7 @@
 
 ## 3.2.0
 
-### Patch Changes
+### Minor Changes
 
 - `inlineSchemaTests` accepts `shards` (an integer of at least 2) and `project` to write deterministic, hash-bucketed `schema-laws.generated/shard-NN.test.ts` files instead of rewriting one `schema-laws.test.ts`. Every discovered schema appears in exactly one shard, no empty shard is produced when fewer schemas exist than requested shards, and obsolete shards are removed.
 

@@ -2,7 +2,7 @@
 
 ## 6.3.0
 
-### Patch Changes
+### Minor Changes
 
 - Every diagnostic now says what is wrong, what was found, and how to fix it.
 
