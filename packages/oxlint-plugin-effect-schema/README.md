@@ -43,6 +43,36 @@ export default defineConfig({
 | `schema-recursive-union-budget`         | A recursive union whose cycle carries six or more `Schema.suspend` members, or a recursion point that declares neither `recursionBudget` nor a `toCodecArbitrary` derivation, is reported. Hoist to one `Schema.suspend` at the recursion point and declare the ceiling with `recursionBudget`.                                                                                                                        |
 | `tagged-error-requires-message`         | Every production class extending `Schema.TaggedError` declares a message — a `message` getter on the class or a `message` field in its schema fields. Test files, `tests/`, `__tests__/`, and `__fixtures__/` are exempt.                                                                                                                                                                                              |
 
+## Reading a report
+
+Every report is one line: `<what> is forbidden. Expected: <the accepted form>. Actual: <what the rule found>. Fix: <the replacement>.` In the `Fix`, `S` stands for `import { Schema as S } from 'effect'`, and names such as `MyType` stand for your own.
+
+### Replacing a hand-written `_tag`
+
+Before you follow the fix of `no-manual-tag-member`, check that the union is needed:
+
+- If no consumer tells the variants apart, keep one variant and delete the rest.
+- If every place that builds a variant already knows which one it is, call those operations by name and delete the union.
+- If the union stays and its fields can be encoded, derive each type from an `S.TaggedStruct` in a `*.schema.ts` file or in the `*.workflow.ts` that owns it.
+- If a field cannot be encoded, such as an `Effect` or a `Stream`, inherit the tag from a constant:
+
+```ts
+const PingTag = { _tag: 'Ping' } as const
+type PingTag = typeof PingTag
+
+interface Ping extends PingTag {
+  readonly run: Effect.Effect<void>
+}
+```
+
+### Modules a `*.schema.ts` file may import
+
+`schema-file-imports-pure-modules-only` accepts these names from `effect`, and the matching `effect/<Name>` modules: `Array`, `BigInt`, `Boolean`, `Cause`, `Chunk`, `Data`, `Duration`, `Equal`, `Exit`, `Filter`, `flow`, `Function`, `Hash`, `HashMap`, `HashSet`, `identity`, `Iterable`, `Match`, `Number`, `Option`, `Order`, `Ordering`, `pipe`, `Pipeable`, `PlatformError`, `Predicate`, `Record`, `Result`, `Schema`, `String`, `Struct`, `Tuple`, `Effect`, `Arbitrary`, `SchemaAST`, `SchemaGetter`, `SchemaTransformation`, `SchemaIssue` and `SchemaParser`. It also accepts `effect/encoding/Base64`, `Base64Url`, `Hex` and `EncodingError`. From `Runtime`, only `errorExitCode` and `errorReported` are accepted.
+
+### Why recursive unions need one `S.suspend`
+
+The generator walks the non-recursive members again for every `S.suspend` on the cycle. Building it took 8 ms with four suspended members, 222 ms with six and 52.6 s with eight, so `schema-recursive-union-budget` reports six or more.
+
 ## Configuration
 
 Rules are named `@systemfsoftware/oxlint-plugin-effect-schema/<rule>`. To enable a rule individually, set that name explicitly; to customize `no-manual-tag-property`, pass its options:

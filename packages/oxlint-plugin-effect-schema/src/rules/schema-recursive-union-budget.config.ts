@@ -1,26 +1,23 @@
 export const MESSAGE = '{{name}} is forbidden. Expected: {{expected}}. Actual: {{actual}}. Fix: {{fix}}.' as const
 
-export const NAME = 'a recursive schema union whose cycle carries six or more suspend-wrapped members' as const
+export const nameFor = (name: string): string => `Recursive union ${name} with this many S.suspend members`
 
-export const EXPECTED =
-  'recursion the arbitrary derivation can terminate in one pass: one Schema.suspend at the recursion point, or a declared budget' as const
+export const EXPECTED = 'one S.suspend on the recursive cycle, with a recursionBudget' as const
 
-export const actualWithSuspends = (count: number): string =>
-  `${count} Schema.suspend members sit on the same recursive cycle, so the derivation re-walks the terminal branch once per suspend — measured 8 ms at four members, 222 ms at six, and 52.6 s at eight`
+export const actualFor = (count: number): string =>
+  `${count} members wrapped in S.suspend, and building the generator gets much slower with each one`
 
-export const FIX =
-  'hoist the cycle to one Schema.suspend at the recursion point, so the members reference the union schema directly, and declare the ceiling with recursionBudget in its annotation' as const
+export const fixFor = (name: string): string =>
+  `unwrap the members so they refer to ${name} directly, and suspend once: const ${name} = S.suspend(() => S.Union([...])).annotate({ recursionBudget: { maxDepth: 6, depthSize: 'small' } })`
 
-export const UNBUDGETED_NAME = 'a recursion point whose suspension declares no generation budget' as const
+export const unbudgetedNameFor = (name: string): string => `Recursive schema ${name} without a recursionBudget`
 
-export const UNBUDGETED_EXPECTED =
-  'a ceiling the generated values stay inside, declared on the suspension that breaks the cycle' as const
+export const UNBUDGETED_EXPECTED = 'recursionBudget in the annotations of the S.suspend call' as const
 
-export const UNBUDGETED_ACTUAL =
-  'the suspension returns a union that reaches itself, so the derivation stops at the stock per-suspension ceiling and the schema never generates the deep values its recursion describes' as const
+export const UNBUDGETED_ACTUAL = 'none, so generated values stay shallow and deep nesting is never tested' as const
 
-export const UNBUDGETED_FIX =
-  "annotate the suspension with recursionBudget: { maxDepth, depthSize }, as in Schema.suspend(() => Schema.Union([...])).annotate({ recursionBudget: { maxDepth: 6, depthSize: 'small' } })" as const
+export const unbudgetedFixFor = (name: string): string =>
+  `const ${name} = S.suspend(...).annotate({ recursionBudget: { maxDepth: 6, depthSize: 'small' } })`
 
 export const SUSPEND_BUDGET_THRESHOLD = 6 as const
 

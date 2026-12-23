@@ -1,6 +1,7 @@
 import { RuleTester } from 'oxlint/plugins-dev'
 import * as vitest from 'vitest'
 
+import { ANONYMOUS_NAME, DEFAULT_EXPECTED, DEFAULT_FIX, nameFor } from '../no-manual-tag-property.config.js'
 import { noManualTagProperty } from '../no-manual-tag-property.js'
 
 RuleTester.it = vitest.it
@@ -15,17 +16,13 @@ const ruleTester = new RuleTester({
   },
 })
 
-const defaultExpected = 'Schema.TaggedClass or Schema.TaggedError from effect (Schema as S from "effect")'
-const defaultFix =
-  "Replace manual _tag with class MyClass extends S.TaggedClass<MyClass>('TagName')('variantName', { ... }) {} for variants, or class MyError extends S.TaggedError<MyError>()('MyError', { ... }) {} for errors"
-
-const forbiddenError = (className: string) => ({
+const forbiddenError = (className: string, declaration: string) => ({
   messageId: 'forbidden' as const,
   data: {
-    name: `class ${className} with manual _tag property`,
-    expected: defaultExpected,
-    actual: 'manual _tag property declaration',
-    fix: defaultFix,
+    name: nameFor(className),
+    expected: DEFAULT_EXPECTED,
+    actual: declaration,
+    fix: DEFAULT_FIX,
   },
 })
 
@@ -153,7 +150,7 @@ ruleTester.run('no-manual-tag-property', noManualTagProperty, {
           _tag = 'MyAction'
         }
       `,
-      errors: [forbiddenError('MyAction')],
+      errors: [forbiddenError('MyAction', "_tag = 'MyAction'")],
     },
     // PropertyDefinition with _tag as string literal key
     {
@@ -163,7 +160,7 @@ ruleTester.run('no-manual-tag-property', noManualTagProperty, {
           '_tag' = 'MyAction'
         }
       `,
-      errors: [forbiddenError('MyAction')],
+      errors: [forbiddenError('MyAction', "'_tag' = 'MyAction'")],
     },
     // Class expression
     {
@@ -173,7 +170,7 @@ ruleTester.run('no-manual-tag-property', noManualTagProperty, {
           _tag = 'MyAction'
         }
       `,
-      errors: [forbiddenError('MyAction')],
+      errors: [forbiddenError('MyAction', "_tag = 'MyAction'")],
     },
     // Anonymous class expression
     {
@@ -183,7 +180,7 @@ ruleTester.run('no-manual-tag-property', noManualTagProperty, {
           _tag = 'something'
         }
       `,
-      errors: [forbiddenError('<anonymous>')],
+      errors: [forbiddenError(ANONYMOUS_NAME, "_tag = 'something'")],
     },
     // _tag with type annotation
     {
@@ -193,7 +190,7 @@ ruleTester.run('no-manual-tag-property', noManualTagProperty, {
           _tag: 'MyEvent' = 'MyEvent'
         }
       `,
-      errors: [forbiddenError('MyEvent')],
+      errors: [forbiddenError('MyEvent', "_tag: 'MyEvent' = 'MyEvent'")],
     },
     // _tag as readonly
     {
@@ -203,7 +200,7 @@ ruleTester.run('no-manual-tag-property', noManualTagProperty, {
           readonly _tag = 'MyEvent'
         }
       `,
-      errors: [forbiddenError('MyEvent')],
+      errors: [forbiddenError('MyEvent', "readonly _tag = 'MyEvent'")],
     },
     // Custom expected/fix messages
     {
@@ -217,9 +214,9 @@ ruleTester.run('no-manual-tag-property', noManualTagProperty, {
       errors: [{
         messageId: 'forbidden' as const,
         data: {
-          name: 'class MyAction with manual _tag property',
+          name: nameFor('MyAction'),
           expected: 'custom expected',
-          actual: 'manual _tag property declaration',
+          actual: "_tag = 'MyAction'",
           fix: 'custom fix',
         },
       }],
@@ -236,8 +233,8 @@ ruleTester.run('no-manual-tag-property', noManualTagProperty, {
         }
       `,
       errors: [
-        forbiddenError('ActionA'),
-        forbiddenError('ActionB'),
+        forbiddenError('ActionA', "_tag = 'ActionA'"),
+        forbiddenError('ActionB', "_tag = 'ActionB'"),
       ],
     },
     // Constructor with TSParameterProperty named _tag
@@ -248,7 +245,7 @@ ruleTester.run('no-manual-tag-property', noManualTagProperty, {
           constructor(public _tag: string) {}
         }
       `,
-      errors: [forbiddenError('MyAction')],
+      errors: [forbiddenError('MyAction', 'public _tag: string')],
     },
     {
       name: 'detects _tag as constructor parameter property with default value',
@@ -257,7 +254,7 @@ ruleTester.run('no-manual-tag-property', noManualTagProperty, {
           constructor(public _tag = 'MyAction') {}
         }
       `,
-      errors: [forbiddenError('MyAction')],
+      errors: [forbiddenError('MyAction', "public _tag = 'MyAction'")],
     },
     // Class with _tag and other properties
     {
@@ -269,7 +266,7 @@ ruleTester.run('no-manual-tag-property', noManualTagProperty, {
           value = 42
         }
       `,
-      errors: [forbiddenError('MyAction')],
+      errors: [forbiddenError('MyAction', "_tag = 'MyAction'")],
     },
   ],
 })

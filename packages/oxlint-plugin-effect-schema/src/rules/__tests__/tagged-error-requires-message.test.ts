@@ -1,6 +1,7 @@
 import { RuleTester } from 'oxlint/plugins-dev'
 import * as vitest from 'vitest'
 
+import { ACTUAL, EXPECTED, FIX, nameFor } from '../tagged-error-requires-message.config.js'
 import { taggedErrorRequiresMessage } from '../tagged-error-requires-message.js'
 
 RuleTester.it = vitest.it
@@ -15,16 +16,10 @@ const ruleTester = new RuleTester({
   },
 })
 
-const EXPECTED =
-  'a non-empty message: an `override get message(): string` getter on the class, or a `message` field in the schema fields'
-const ACTUAL = 'a class extending Schema.TaggedError that declares no message'
-const FIX =
-  'add `override get message(): string` deriving the text from the error fields, or declare `message: Schema.String` in the schema fields and set it where the error is constructed'
-
-const error = (className: string) => ({
+const error = (className: string | null) => ({
   messageId: 'missingMessage' as const,
   data: {
-    name: `class ${className} extends Schema.TaggedError without a message`,
+    name: nameFor(className),
     expected: EXPECTED,
     actual: ACTUAL,
     fix: FIX,
@@ -199,7 +194,7 @@ ruleTester.run('tagged-error-requires-message', taggedErrorRequiresMessage, {
         export const E = class extends Schema.TaggedError<never>()('E', {}) {}
       `,
       filename: 'src/e.schema.ts',
-      errors: [error('<anonymous>')],
+      errors: [error(null)],
     },
     {
       name: 'Should_Report_When_AMessageMethodIsNotAGetter',

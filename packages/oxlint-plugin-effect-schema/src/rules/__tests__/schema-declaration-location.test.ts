@@ -1,31 +1,37 @@
 import { createRuleTester } from './_tester.js'
 
+import {
+  actualFor,
+  EXPECTED,
+  fixFor,
+  nameFor,
+  UNRESOLVED_ACTUAL,
+  UNRESOLVED_EXPECTED,
+  unresolvedFixFor,
+  unresolvedNameFor,
+} from '../schema-declaration-location.config.js'
 import { schemaDeclarationLocation } from '../schema-declaration-location.js'
 
 const ruleTester = createRuleTester()
 
-const EXPECTED =
-  'module-scope schema declarations only in *.schema.ts (any stem, several per file) or in the owning <stem>.workflow.ts'
-const ACTUAL =
-  'a schema declared in a file that is neither *.schema.ts nor a single-segment <stem>.workflow.ts, in a module-scope position that runs at import'
-const FIX =
-  'move it to <stem>.schema.ts or into the *.workflow.ts that owns it and import it; a schema a test needs belongs to the production module that owns its concept, and a test harness schema belongs in the tests/ harness file (a *.model.ts or *.fixture.ts) that uses it'
-
-const error = (name: string) => ({
+const error = (name: string, basename: string) => ({
   messageId: 'schemaOutsideSchemaFile',
-  data: { name, expected: EXPECTED, actual: ACTUAL, fix: FIX },
+  data: {
+    name: nameFor(name),
+    expected: EXPECTED,
+    actual: actualFor(name, basename),
+    fix: fixFor(name, basename),
+  },
 })
 
-const UNRESOLVED_EXPECTED =
-  'a module-scope binding whose initializer the rule can resolve to a definite schema or a definite non-schema'
-const UNRESOLVED_ACTUAL =
-  'a member or call chain on a base that positively resolves to the Schema vocabulary (the Schema namespace, an alias of it, or a vocabulary-valued handle), where the member, key or intermediate hop could not be statically determined — so the binding MAY hold a schema'
-const UNRESOLVED_FIX =
-  'declare the schema in <stem>.schema.ts or the owning <stem>.workflow.ts, or make the chain statically resolvable: access the vocabulary through a literal member key instead of a computed one'
-
-const unresolved = (name: string) => ({
+const unresolved = (name: string, basename: string) => ({
   messageId: 'unresolvedSchemaChain',
-  data: { name, expected: UNRESOLVED_EXPECTED, actual: UNRESOLVED_ACTUAL, fix: UNRESOLVED_FIX },
+  data: {
+    name: unresolvedNameFor(name),
+    expected: UNRESOLVED_EXPECTED,
+    actual: UNRESOLVED_ACTUAL,
+    fix: unresolvedFixFor(name, basename),
+  },
 })
 
 ruleTester.run('schema-declaration-location', schemaDeclarationLocation, {
@@ -385,28 +391,28 @@ export const maybe = ENABLED ? S.Struct({ a: S.Number }) : 42`,
       code: `import { Schema } from 'effect'
 export class StepError extends Schema.TaggedError<StepError>()('StepError', { message: Schema.String }) {}`,
       filename: '/repo/pkg/src/step-error.kernel.ts',
-      errors: [error('StepError')],
+      errors: [error('StepError', 'step-error.kernel.ts')],
     },
     {
       name: 'Should_Report_When_ConstSchemaLivesInATypesFile',
       code: `import { Schema } from 'effect'
 export const U = Schema.Union([Schema.String, Schema.Number])`,
       filename: '/repo/pkg/src/types.ts',
-      errors: [error('U')],
+      errors: [error('U', 'types.ts')],
     },
     {
       name: 'Should_Report_When_AliasedConstSchemaLivesInATypesFile',
       code: `import { Schema as S } from 'effect'
 export const U = S.Union([S.String, S.Number])`,
       filename: '/repo/pkg/src/types.ts',
-      errors: [error('U')],
+      errors: [error('U', 'types.ts')],
     },
     {
       name: 'Should_Report_When_ClassSchemaLivesInAWorkflowFileWithAnExtraPeriod',
       code: `import { Schema } from 'effect'
 export class E extends Schema.TaggedError<E>()('E', { message: Schema.String }) {}`,
       filename: '/repo/pkg/src/foo.bar.workflow.ts',
-      errors: [error('E')],
+      errors: [error('E', 'foo.bar.workflow.ts')],
     },
     {
       // The spelling the old predicate could not see: a namespace import of the
@@ -415,14 +421,14 @@ export class E extends Schema.TaggedError<E>()('E', { message: Schema.String }) 
       code: `import * as Schema from 'effect/Schema'
 export const U = Schema.Union([Schema.String, Schema.Number])`,
       filename: '/repo/pkg/src/result.kernel.ts',
-      errors: [error('U')],
+      errors: [error('U', 'result.kernel.ts')],
     },
     {
       name: 'Should_Report_When_AliasedNamespaceSchemaClassLivesInAKernelFile',
       code: `import * as S_ from 'effect/Schema'
 export class E extends S_.TaggedError<E>()('E', { message: S_.String }) {}`,
       filename: '/repo/pkg/src/result.kernel.ts',
-      errors: [error('E')],
+      errors: [error('E', 'result.kernel.ts')],
     },
     {
       // The local alias hides the Schema binding from a name-matching rule;
@@ -432,14 +438,14 @@ export class E extends S_.TaggedError<E>()('E', { message: S_.String }) {}`,
 const S = Schema
 export const B = S.Struct({ value: Schema.Number })`,
       filename: '/repo/pkg/src/types.ts',
-      errors: [error('B')],
+      errors: [error('B', 'types.ts')],
     },
     {
       name: 'Should_Report_When_AComputedKeyNamesTheSchemaMember',
       code: `import { Schema as S } from 'effect'
 export const U = S['Union']([S.String, S.Number])`,
       filename: '/repo/pkg/src/types.ts',
-      errors: [error('U')],
+      errors: [error('U', 'types.ts')],
     },
     {
       // A destructured member is a new local, but it still denotes
@@ -449,7 +455,7 @@ export const U = S['Union']([S.String, S.Number])`,
 const { Struct } = Schema
 export const B = Struct({ value: Schema.Number })`,
       filename: '/repo/pkg/src/types.ts',
-      errors: [error('B')],
+      errors: [error('B', 'types.ts')],
     },
     {
       // A namespace import of `effect` exposes `.Schema`; the resolver takes
@@ -458,7 +464,7 @@ export const B = Struct({ value: Schema.Number })`,
       code: `import * as E from 'effect'
 export const B = E.Schema.Struct({ value: E.Schema.Number })`,
       filename: '/repo/pkg/src/types.ts',
-      errors: [error('B')],
+      errors: [error('B', 'types.ts')],
     },
     {
       // An `export default <call>` wraps a bare expression, not a declaration;
@@ -467,7 +473,7 @@ export const B = E.Schema.Struct({ value: E.Schema.Number })`,
       code: `import { Schema as S } from 'effect'
 export default S.Struct({ value: S.Number })`,
       filename: '/repo/pkg/src/types.ts',
-      errors: [error('default')],
+      errors: [error('default', 'types.ts')],
     },
     {
       // Whichever branch runs, the binding holds a schema.
@@ -475,7 +481,7 @@ export default S.Struct({ value: S.Number })`,
       code: `import { Schema as S } from 'effect'
 export const P = flag ? S.String : S.Number`,
       filename: '/repo/pkg/src/types.ts',
-      errors: [error('P')],
+      errors: [error('P', 'types.ts')],
     },
     {
       // A class field initializer constructs the schema at definition time,
@@ -484,7 +490,7 @@ export const P = flag ? S.String : S.Number`,
       code: `import { Schema as S } from 'effect'
 export class Box { schema = S.Struct({ value: S.Number }) }`,
       filename: '/repo/pkg/src/box.ts',
-      errors: [error('Box.schema')],
+      errors: [error('Box.schema', 'box.ts')],
     },
     {
       // Route 1 — the resolver only followed `const` aliases; `let` parked
@@ -494,7 +500,7 @@ export class Box { schema = S.Struct({ value: S.Number }) }`,
 let S = Schema
 export const ZzByte = S.Struct({ value: S.Number })`,
       filename: '/repo/pkg/src/zz-byte.ts',
-      errors: [error('ZzByte')],
+      errors: [error('ZzByte', 'zz-byte.ts')],
     },
     {
       // Route 2 — a comma sequence is an alias; the resolver read it as a
@@ -504,7 +510,7 @@ export const ZzByte = S.Struct({ value: S.Number })`,
 const S = (0, Schema)
 export const ZzByte = S.Struct({ value: S.Number })`,
       filename: '/repo/pkg/src/zz-byte.ts',
-      errors: [error('ZzByte')],
+      errors: [error('ZzByte', 'zz-byte.ts')],
     },
     {
       // Route 3 — the pattern walk skipped computed keys, so `['Struct']`
@@ -514,7 +520,7 @@ export const ZzByte = S.Struct({ value: S.Number })`,
 const { ['Struct']: Build } = Schema
 export const ZzByte = Build({ value: S.Number })`,
       filename: '/repo/pkg/src/zz-byte.ts',
-      errors: [error('ZzByte')],
+      errors: [error('ZzByte', 'zz-byte.ts')],
     },
     {
       // Route 4 — a TS wrapper around the initializer made the chain opaque.
@@ -522,7 +528,7 @@ export const ZzByte = Build({ value: S.Number })`,
       code: `import { Schema as S } from 'effect'
 export const ZzByte = S.Struct({ value: S.Number }) as unknown`,
       filename: '/repo/pkg/src/zz-byte.ts',
-      errors: [error('ZzByte')],
+      errors: [error('ZzByte', 'zz-byte.ts')],
     },
     {
       // Route 4, satisfies spelling.
@@ -530,7 +536,7 @@ export const ZzByte = S.Struct({ value: S.Number }) as unknown`,
       code: `import { Schema as S } from 'effect'
 export const ZzByte = S.Struct({ a: S.Number }) satisfies { readonly a: number }`,
       filename: '/repo/pkg/src/zz-byte.ts',
-      errors: [error('ZzByte')],
+      errors: [error('ZzByte', 'zz-byte.ts')],
     },
     {
       // Route 5 — thirteen chained aliases exceed the old resolver depth of
@@ -553,7 +559,7 @@ const a12 = a11
 const a13 = a12
 export const ZzByte = a13.Struct({ value: Schema.Number })`,
       filename: '/repo/pkg/src/zz-byte.ts',
-      errors: [error('ZzByte')],
+      errors: [error('ZzByte', 'zz-byte.ts')],
     },
     {
       // Route 6 — an IIFE: the call binds the produced value here and now,
@@ -562,7 +568,7 @@ export const ZzByte = a13.Struct({ value: Schema.Number })`,
       code: `import * as S from 'effect/Schema'
 export const x = (() => S.Struct({ a: S.Number }))()`,
       filename: '/repo/pkg/src/zz-byte.ts',
-      errors: [error('x')],
+      errors: [error('x', 'zz-byte.ts')],
     },
     {
       // Route 7 — an object wrapper holds a module-scope schema construction;
@@ -572,7 +578,7 @@ export const x = (() => S.Struct({ a: S.Number }))()`,
       code: `import { Schema as S } from 'effect'
 export const x = { inner: S.Struct({ a: S.Number }) }`,
       filename: '/repo/pkg/src/zz-byte.ts',
-      errors: [error('x')],
+      errors: [error('x', 'zz-byte.ts')],
     },
     {
       // Route 8 — an array wrapper; same obligation as the object wrapper.
@@ -580,7 +586,7 @@ export const x = { inner: S.Struct({ a: S.Number }) }`,
       code: `import { Schema as S } from 'effect'
 export const x = [S.Struct({ a: S.Number }), S.String]`,
       filename: '/repo/pkg/src/zz-byte.ts',
-      errors: [error('x')],
+      errors: [error('x', 'zz-byte.ts')],
     },
     {
       // Route 9 — a destructured declarator id binds a schema at module
@@ -590,7 +596,7 @@ export const x = [S.Struct({ a: S.Number }), S.String]`,
 const { a } = S.Struct({ a: S.Number })
 export const g = (): number => a.fields.a.value`,
       filename: '/repo/pkg/src/zz-byte.ts',
-      errors: [error('a')],
+      errors: [error('a', 'zz-byte.ts')],
     },
     {
       // Route 10 — an inline computed key that folds to a string names the
@@ -601,7 +607,7 @@ export const g = (): number => a.fields.a.value`,
       code: `import { Schema as S } from 'effect'
 export const x = S['Stru' + 'ct']({ a: S.Number })`,
       filename: '/repo/pkg/src/zz-byte.ts',
-      errors: [error('x')],
+      errors: [error('x', 'zz-byte.ts')],
     },
     {
       // Route 11 — `Symbol.for` names the well-known-symbol member; it is as
@@ -610,7 +616,7 @@ export const x = S['Stru' + 'ct']({ a: S.Number })`,
       code: `import { Schema as S } from 'effect'
 export const x = S[Symbol.for('Struct')]({ a: S.Number })`,
       filename: '/repo/pkg/src/zz-byte.ts',
-      errors: [error('x')],
+      errors: [error('x', 'zz-byte.ts')],
     },
     {
       // Route 12 — a module-local factory with a single-return body: the call
@@ -621,7 +627,7 @@ export const x = S[Symbol.for('Struct')]({ a: S.Number })`,
 const makeSchema = (): unknown => S.Struct({ a: S.Number })
 export const x = makeSchema()`,
       filename: '/repo/pkg/src/zz-byte.ts',
-      errors: [error('x')],
+      errors: [error('x', 'zz-byte.ts')],
     },
     {
       // Route 13 — a class extends a call into a module-local factory whose body
@@ -631,7 +637,7 @@ export const x = makeSchema()`,
 const extend = () => S.Struct({ a: S.Number })
 class ZzProbeClass extends extend() {}`,
       filename: '/repo/pkg/src/zz-byte.ts',
-      errors: [error('ZzProbeClass')],
+      errors: [error('ZzProbeClass', 'zz-byte.ts')],
     },
     {
       // Pin: parenthesized aliases were already transparent to the resolver;
@@ -641,7 +647,7 @@ class ZzProbeClass extends extend() {}`,
 const S = (Schema)
 export const ZzByte = S.Struct({ value: S.Number })`,
       filename: '/repo/pkg/src/zz-byte.ts',
-      errors: [error('ZzByte')],
+      errors: [error('ZzByte', 'zz-byte.ts')],
     },
     {
       // Pin: a destructure default binds the member; already reported, kept
@@ -651,7 +657,7 @@ export const ZzByte = S.Struct({ value: S.Number })`,
 const { Struct = Schema.Struct } = Schema
 export const ZzByte = Struct({ value: Schema.Number })`,
       filename: '/repo/pkg/src/zz-byte.ts',
-      errors: [error('ZzByte')],
+      errors: [error('ZzByte', 'zz-byte.ts')],
     },
     {
       // Fail-closed: a computed subscript with a local key cannot name the
@@ -662,7 +668,7 @@ export const ZzByte = Struct({ value: Schema.Number })`,
 const m = 'Stru' + 'ct'
 export const x = S[m]({ a: S.Number })`,
       filename: '/repo/pkg/src/zz-byte.ts',
-      errors: [unresolved('x')],
+      errors: [unresolved('x', 'zz-byte.ts')],
     },
     {
       // Fail-closed: a module-local factory whose body is more than a single
@@ -675,7 +681,7 @@ const makeSchema = () => {
 }
 export const x = makeSchema()`,
       filename: '/repo/pkg/src/zz-byte.ts',
-      errors: [unresolved('x')],
+      errors: [unresolved('x', 'zz-byte.ts')],
     },
     {
       // Fail-closed: a chain past the classification depth is a report, not
@@ -685,7 +691,7 @@ export const x = makeSchema()`,
 ${Array.from({ length: 70 }, (_, i) => `const a${i + 1} = ${i === 0 ? 'Schema' : `a${i}`}`).join('\n')}
 export const x = a70.Struct({ value: Schema.Number })`,
       filename: '/repo/pkg/src/zz-byte.ts',
-      errors: [unresolved('x')],
+      errors: [unresolved('x', 'zz-byte.ts')],
     },
     {
       // Round-5 route 1: a later write to a module-scope binding is the same
@@ -697,7 +703,7 @@ let zz: typeof S.String
 zz = S.Struct({ value: S.Number })
 export { zz }`,
       filename: '/repo/pkg/src/zz-byte.ts',
-      errors: [error('zz')],
+      errors: [error('zz', 'zz-byte.ts')],
     },
     {
       // Round-5 route 3: a top-level if-block runs at import; a schema
@@ -709,7 +715,7 @@ if (ENABLE) {
   void zzInternal
 }`,
       filename: '/repo/pkg/src/zz-byte.ts',
-      errors: [error('zzInternal')],
+      errors: [error('zzInternal', 'zz-byte.ts')],
     },
     {
       // Round-5c: a top-level switch case body runs at import like any other
@@ -723,7 +729,7 @@ switch (kind) {
     break
 }`,
       filename: '/repo/pkg/src/zz-byte.ts',
-      errors: [error('zzInternal')],
+      errors: [error('zzInternal', 'zz-byte.ts')],
     },
     {
       // Round-5c: a pattern default binds the schema when the source lacks
@@ -733,7 +739,7 @@ switch (kind) {
 const { zz = S.Struct({ value: S.Number }) } = {}
 export { zz }`,
       filename: '/repo/pkg/src/zz-byte.ts',
-      errors: [error('zz')],
+      errors: [error('zz', 'zz-byte.ts')],
     },
     {
       // Round-5b: a spread copy of the vocabulary is a schema-producing
@@ -744,7 +750,7 @@ export { zz }`,
 const ZzVocab = { ...S }
 export const ZzByte = ZzVocab.Struct({ value: S.Number })`,
       filename: '/repo/pkg/src/zz-byte.ts',
-      errors: [unresolved('ZzByte')],
+      errors: [unresolved('ZzByte', 'zz-byte.ts')],
     },
     {
       // Round-5b: `Object.assign` copies member-by-member; a vocabulary
@@ -755,7 +761,7 @@ export const ZzByte = ZzVocab.Struct({ value: S.Number })`,
 const ZzVocab = Object.assign({}, S)
 export const ZzByte = ZzVocab.Struct({ value: S.Number })`,
       filename: '/repo/pkg/src/zz-byte.ts',
-      errors: [unresolved('ZzByte')],
+      errors: [unresolved('ZzByte', 'zz-byte.ts')],
     },
     {
       // Round-5b: a coalesce with the vocabulary as one arm is a
@@ -766,7 +772,7 @@ export const ZzByte = ZzVocab.Struct({ value: S.Number })`,
 const ZzVocab = missing ?? S
 export const ZzByte = ZzVocab.Struct({ value: S.Number })`,
       filename: '/repo/pkg/src/zz-byte.ts',
-      errors: [unresolved('ZzByte')],
+      errors: [unresolved('ZzByte', 'zz-byte.ts')],
     },
   ],
 })

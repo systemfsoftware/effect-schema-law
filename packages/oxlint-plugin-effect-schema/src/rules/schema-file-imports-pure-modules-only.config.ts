@@ -7,18 +7,24 @@ import {
 export const MESSAGE = '{{name}} is forbidden. Expected: {{expected}}. Actual: {{actual}}. Fix: {{fix}}.' as const
 
 export const PURE_IMPORT_EXPECTED =
-  'a *.schema.ts file to value-import only pure modules: the pure `effect/*` facades, `effect/Effect`, the schema family, `effect/encoding`, `effect/Arbitrary`, `Runtime.errorExitCode` and `Runtime.errorReported`, another *.schema file, an @systemfsoftware/* package, or a package of the enclosing pnpm workspace; an `effect` barrel only when every imported name is one of these; a dynamic `import()` or `require` only of a string literal naming one of these' as const
+  'a pure effect module (Schema, Option, Effect, Match, ...), another *.schema.ts file, an @systemfsoftware/* package or a package of this pnpm workspace' as const
 
-export const PURE_IMPORT_ACTUAL =
-  'a value import from {{source}}, which is outside the schema file\u2019s pure set' as const
+export const DYNAMIC_SOURCE = null
 
-export const RUNTIME_USE_ACTUAL =
-  '{{use}}; a schema file may use only `Runtime.errorExitCode` and `Runtime.errorReported`' as const
+export const pureImportActualFor = (source: string | typeof DYNAMIC_SOURCE): string =>
+  source === DYNAMIC_SOURCE ? 'a module path that is not a string literal' : `${source}, which is none of these`
 
-export const BARREL_ACTUAL = 'a value import from {{source}} whose names ({{names}}) are not all pure' as const
+export const barrelActualFor = (source: string, names: ReadonlyArray<string>): string =>
+  `${names.join(', ')} from ${source}, not a pure module`
 
 export const PURE_IMPORT_FIX =
-  'delete the import, make it type-only, or move the code that needs it out of the schema file' as const
+  'make it type-only (import type, export type) if only the types are needed, otherwise move the code that needs it to another file' as const
+
+export const RUNTIME_USE_NAME = 'This use of Runtime' as const
+
+export const RUNTIME_USE_EXPECTED = 'only Runtime.errorExitCode and Runtime.errorReported' as const
+
+export const RUNTIME_USE_FIX = 'delete it, or move the code that needs it to another file' as const
 
 export const ALLOWED_EFFECT_MODULES: ReadonlySet<string> = new Set([
   ...EFFECT_ROOT_PURE_NAMES,

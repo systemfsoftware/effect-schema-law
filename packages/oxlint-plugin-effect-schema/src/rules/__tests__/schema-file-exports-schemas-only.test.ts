@@ -3,19 +3,21 @@ import { createRuleTester } from './_tester.js'
 import {
   CODEC_EXPORT_ACTUAL,
   CODEC_EXPORT_EXPECTED,
-  CODEC_EXPORT_FIX,
+  codecFixFor,
   EFFECT_CARRIER_EXPORT_ACTUAL,
   EFFECT_CARRIER_EXPORT_EXPECTED,
-  EFFECT_CARRIER_EXPORT_FIX,
+  effectCarrierFixFor,
+  exportNameFor,
   MISSING_ANNOTATION_EXPORT_ACTUAL,
   MISSING_ANNOTATION_EXPORT_EXPECTED,
-  MISSING_ANNOTATION_EXPORT_FIX,
+  missingAnnotationFixFor,
   NON_SCHEMA_EXPORT_ACTUAL,
   NON_SCHEMA_EXPORT_EXPECTED,
-  NON_SCHEMA_EXPORT_FIX,
-  REEXPORT_ACTUAL_TEMPLATE,
+  nonSchemaFixFor,
+  REEXPORT_ACTUAL,
   REEXPORT_EXPECTED,
   REEXPORT_FIX,
+  reexportNameFor,
 } from '../schema-file-exports-schemas-only.config.js'
 import { schemaFileExportsSchemasOnly } from '../schema-file-exports-schemas-only.js'
 
@@ -23,45 +25,50 @@ const ruleTester = createRuleTester()
 
 const codecError = (name: string) => ({
   messageId: 'codecExport',
-  data: { name, expected: CODEC_EXPORT_EXPECTED, actual: CODEC_EXPORT_ACTUAL, fix: CODEC_EXPORT_FIX },
+  data: {
+    name: exportNameFor(name),
+    expected: CODEC_EXPORT_EXPECTED,
+    actual: CODEC_EXPORT_ACTUAL,
+    fix: codecFixFor(name),
+  },
 })
 
-const nonSchemaError = (name: string) => ({
+const nonSchemaError = (name: string | null) => ({
   messageId: 'nonSchemaExport',
   data: {
-    name,
+    name: exportNameFor(name),
     expected: NON_SCHEMA_EXPORT_EXPECTED,
     actual: NON_SCHEMA_EXPORT_ACTUAL,
-    fix: NON_SCHEMA_EXPORT_FIX,
+    fix: nonSchemaFixFor(name),
   },
 })
 
 const missingAnnotationError = (name: string) => ({
   messageId: 'missingAnnotationExport',
   data: {
-    name,
+    name: exportNameFor(name),
     expected: MISSING_ANNOTATION_EXPORT_EXPECTED,
     actual: MISSING_ANNOTATION_EXPORT_ACTUAL,
-    fix: MISSING_ANNOTATION_EXPORT_FIX,
+    fix: missingAnnotationFixFor(name),
   },
 })
 
 const effectCarrierError = (name: string) => ({
   messageId: 'effectCarrierExport',
   data: {
-    name,
+    name: exportNameFor(name),
     expected: EFFECT_CARRIER_EXPORT_EXPECTED,
     actual: EFFECT_CARRIER_EXPORT_ACTUAL,
-    fix: EFFECT_CARRIER_EXPORT_FIX,
+    fix: effectCarrierFixFor(name),
   },
 })
 
-const reexportError = (source: string) => ({
+const reexportError = (origin: string) => ({
   messageId: 'reexportFromSchemaFile',
   data: {
-    name: 'a re-export',
+    name: reexportNameFor(origin),
     expected: REEXPORT_EXPECTED,
-    actual: REEXPORT_ACTUAL_TEMPLATE.replace('{{source}}', source),
+    actual: REEXPORT_ACTUAL,
     fix: REEXPORT_FIX,
   },
 })
@@ -432,7 +439,7 @@ export const decode = S_.decodeUnknownSync(S_.String)`,
 const pair = S.Struct({ a: S.String, b: S.Number })
 export const { a, b } = pair`,
       filename: SCHEMA_FILE,
-      errors: [nonSchemaError('an export')],
+      errors: [nonSchemaError(null)],
     },
     {
       name: 'Should_Report_When_SchemaFileStarReexports',
@@ -469,13 +476,13 @@ export const { a, b } = pair`,
       code: `import { EnvelopeSchema } from './envelope.schema.js'
 export { EnvelopeSchema }`,
       filename: SCHEMA_FILE,
-      errors: [reexportError('the imported binding EnvelopeSchema')],
+      errors: [reexportError('EnvelopeSchema')],
     },
     {
       name: 'Should_Report_When_SchemaFileExportsADefaultLiteral',
       code: `export default 42`,
       filename: SCHEMA_FILE,
-      errors: [nonSchemaError('a default export')],
+      errors: [nonSchemaError('default')],
     },
     {
       name: 'Should_Report_When_SchemaFileExportsADefaultPlainClass',
@@ -487,7 +494,7 @@ export { EnvelopeSchema }`,
       name: 'Should_Report_When_SchemaFileExportsADefaultArrowFunction',
       code: `export default (x: number) => x + 1`,
       filename: SCHEMA_FILE,
-      errors: [nonSchemaError('a default export')],
+      errors: [nonSchemaError('default')],
     },
     {
       name: 'Should_Report_EachOffenderInTheMotivatingShape',

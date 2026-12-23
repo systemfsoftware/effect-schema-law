@@ -2,17 +2,15 @@ export const TAG_ERROR_MEMBER = 'TaggedError' as const
 
 export const MESSAGE_MEMBER = 'message' as const
 
-export const NAME_SUFFIX = 'extends Schema.TaggedError without a message' as const
+export const nameFor = (className: string | null): string =>
+  className === null ? 'An error class without a message' : `Error class ${className} without a message`
 
-export const ANONYMOUS_NAME = '<anonymous>' as const
+export const EXPECTED = 'a message getter on the class, or a message field in its schema' as const
 
-export const EXPECTED =
-  'a non-empty message: an `override get message(): string` getter on the class, or a `message` field in the schema fields' as const
-
-export const ACTUAL = 'a class extending Schema.TaggedError that declares no message' as const
+export const ACTUAL = 'neither, so a thrown error does not say what failed' as const
 
 export const FIX =
-  'add `override get message(): string` deriving the text from the error fields, or declare `message: Schema.String` in the schema fields and set it where the error is constructed' as const
+  "in the class body, override get message(): string { return 'what failed and why' }, or in the schema fields, message: S.String" as const
 
 export const MESSAGE_MISSING =
   '{{name}} is forbidden. Expected: {{expected}}. Actual: {{actual}}. Fix: {{fix}}.' as const

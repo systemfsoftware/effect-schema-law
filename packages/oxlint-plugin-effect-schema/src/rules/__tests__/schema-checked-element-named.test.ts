@@ -1,21 +1,17 @@
 import { createRuleTester } from './_tester.js'
 
-import {
-  CHECKED_ELEMENT_ACTUAL,
-  CHECKED_ELEMENT_EXPECTED,
-  CHECKED_ELEMENT_FIX,
-} from '../schema-checked-element-named.config.js'
+import { CHECKED_ELEMENT_EXPECTED, fixFor, nameFor } from '../schema-checked-element-named.config.js'
 import { schemaCheckedElementNamed } from '../schema-checked-element-named.js'
 
 const ruleTester = createRuleTester()
 
-const error = (combinator: string) => ({
+const error = (combinator: string, check = 'S.check((v) => true)') => ({
   messageId: 'anonymousCheckedElement',
   data: {
-    name: `an anonymous checked element in ${combinator}`,
+    name: nameFor(combinator),
     expected: CHECKED_ELEMENT_EXPECTED,
-    actual: CHECKED_ELEMENT_ACTUAL,
-    fix: CHECKED_ELEMENT_FIX,
+    actual: check,
+    fix: fixFor(combinator),
   },
 })
 
@@ -115,7 +111,7 @@ const Result = S.Array(S.Struct({ name: S.String }).pipe(S.check((v) => true)))`
       code: `import { Schema as S } from 'effect'
 const Result = S.Array(S.String.check((v) => true))`,
       filename: '/repo/pkg/src/domain.schema.ts',
-      errors: [error('Array')],
+      errors: [error('Array', 'S.String.check((v) => true)')],
     },
     {
       name: 'Should_Fail_Only_When_SecondTupleElementCarriesCheck',
@@ -137,7 +133,10 @@ const Result = S.Union(S.String, S.Struct({ name: S.String }).pipe(S.check((v) =
 const mint = <T>(field: T): T => field
 const Result = S.Union([mint(mint(S.Finite).pipe(S.check(S.isGreaterThanOrEqualTo(1)))), mint(mint(S.String).pipe(S.check(S.isPattern(/^(100|[1-9]?[0-9])%$/))))])`,
       filename: '/repo/pkg/src/domain.schema.ts',
-      errors: [error('Union'), error('Union')],
+      errors: [
+        error('Union', 'S.check(S.isGreaterThanOrEqualTo(1))'),
+        error('Union', 'S.check(S.isPattern(/^(100|[1-9]?[0-9])%$/))'),
+      ],
     },
     {
       name: 'Should_Fail_When_RecordKeyCarriesCheck',
@@ -223,7 +222,7 @@ const Result = S.Array(S.Array(S.Struct({ name: S.String }).pipe(S.check((v) => 
       code: `import { Schema as Sch } from 'effect'
 const Result = Sch.Array(Sch.Struct({ name: Sch.String }).pipe(Sch.check((v) => true)))`,
       filename: '/repo/pkg/src/domain.schema.ts',
-      errors: [error('Array')],
+      errors: [error('Array', 'Sch.check((v) => true)')],
     },
     {
       name: 'Should_Fail_When_DestructuredCheckPassedInline',
@@ -231,7 +230,7 @@ const Result = Sch.Array(Sch.Struct({ name: Sch.String }).pipe(Sch.check((v) => 
 const { check } = S
 const Result = S.Array(S.Struct({ name: S.String }).pipe(check((v) => true)))`,
       filename: '/repo/pkg/src/domain.schema.ts',
-      errors: [error('Array')],
+      errors: [error('Array', 'check((v) => true)')],
     },
     {
       name: 'Should_Fail_When_NamedImportCheckPassedInline',
@@ -239,7 +238,7 @@ const Result = S.Array(S.Struct({ name: S.String }).pipe(check((v) => true)))`,
 import { check } from 'effect/Schema'
 const Result = S.Array(S.Struct({ name: S.String }).pipe(check((v) => true)))`,
       filename: '/repo/pkg/src/domain.schema.ts',
-      errors: [error('Array')],
+      errors: [error('Array', 'check((v) => true)')],
     },
     {
       name: 'Should_Fail_Once_When_AnonymousElementCarriesTwoChecks',

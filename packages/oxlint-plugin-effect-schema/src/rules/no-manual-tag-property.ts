@@ -1,15 +1,8 @@
 import { defineRule } from '@oxlint/plugins'
 import type { Context, ESTree } from '@oxlint/plugins'
 import { Schema as S } from 'effect'
-import {
-  ACTUAL_TXT,
-  ANONYMOUS_NAME,
-  meta,
-  NAME_SUFFIX,
-  Options,
-  type OptionsType,
-  TAG_NAME,
-} from './no-manual-tag-property.config.js'
+import { ANONYMOUS_NAME, meta, nameFor, Options, type OptionsType, TAG_NAME } from './no-manual-tag-property.config.js'
+import { snippetOf } from './source-snippet.js'
 
 export type MessageIds = 'forbidden'
 
@@ -26,21 +19,26 @@ const isTagAssignmentPattern = (param: ESTree.Node): boolean =>
   param.left.type === 'Identifier' &&
   param.left.name === TAG_NAME
 
-const findTagPropertyInClass = (cls: ESTree.Class): ESTree.Node | null => {
+interface TagDeclaration {
+  readonly key: ESTree.Node
+  readonly declaration: ESTree.Node
+}
+
+const findTagPropertyInClass = (cls: ESTree.Class): TagDeclaration | null => {
   for (const el of cls.body.body) {
     if (
       el.type === 'PropertyDefinition' &&
       !el.computed &&
       isTagPropertyKey(el.key)
     ) {
-      return el.key
+      return { key: el.key, declaration: el }
     }
 
     if (el.type === 'MethodDefinition') {
       for (const p of el.value.params) {
         if (p.type !== 'TSParameterProperty') continue
         if (isTagParameter(p.parameter) || isTagAssignmentPattern(p.parameter)) {
-          return p
+          return { key: p, declaration: p }
         }
       }
     }
@@ -57,18 +55,18 @@ export const noManualTagProperty = defineRule({
     const allow = new Set(options.allow.map((s) => s.toLowerCase()))
 
     const checkClass = (node: ESTree.Class) => {
-      const tagNode = findTagPropertyInClass(node)
-      if (!tagNode) return
+      const tag = findTagPropertyInClass(node)
+      if (tag === null) return
       const className = getClassName(node)
       if (allow.has(className.toLowerCase())) return
 
       context.report({
-        node: tagNode,
+        node: tag.key,
         messageId: 'forbidden',
         data: {
-          name: `class ${className} ${NAME_SUFFIX}`,
+          name: nameFor(className),
           expected: options.expected,
-          actual: ACTUAL_TXT,
+          actual: snippetOf(context, tag.declaration),
           fix: options.fix,
         },
       })
