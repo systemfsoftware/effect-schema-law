@@ -14,7 +14,15 @@ import * as Arbitrary from 'effect/Arbitrary'
 import { TestRunner } from 'vitest'
 import { type CodecStep, decodeStep, encodeStep } from './codec-step.js'
 import { LawDrawFailed, LawErred, LawRefuted } from './law-failure.schema.js'
-import { instancedProp, LAW_MAX_SIZE, type LawVerdict, prop, runLaw, skipIfUninstanced } from './property.js'
+import {
+  instancedProp,
+  LAW_MAX_SIZE,
+  type LawVerdict,
+  notRunProp,
+  prop,
+  runLaw,
+  skipIfUninstanced,
+} from './property.js'
 
 /** What a full round trip of one `Type` value found. `back` is present only when the draw was an instance. */
 type RoundTrip<A> =
@@ -132,11 +140,12 @@ const SAMPLE_VALUES = 3
 const SAMPLE_SEED = 0
 
 interface Observation {
-  readonly encodeRefused: boolean
-  readonly decodeRefused: boolean
+  readonly sampled: number
+  readonly encodeRefusals: number
+  readonly decodeRefusals: number
 }
 
-const NO_REFUSAL: Observation = { encodeRefused: false, decodeRefused: false }
+const NOTHING_SAMPLED: Observation = { sampled: 0, encodeRefusals: 0, decodeRefusals: 0 }
 
 const sampleValuesOf = <A, I>(schema: S.Codec<A, I>): ReadonlyArray<A> => {
   const arbitrary = Arbitrary.schema(schema)
@@ -148,10 +157,12 @@ const sampleValuesOf = <A, I>(schema: S.Codec<A, I>): ReadonlyArray<A> => {
 }
 
 const decodeObservation = <A, I>(schema: S.Codec<A, I>, observed: Observation, encoded: I): Observation =>
-  decodeStep(schema)(encoded)._tag === 'Refused' ? { ...observed, decodeRefused: true } : observed
+  decodeStep(schema)(encoded)._tag === 'Refused'
+    ? { ...observed, decodeRefusals: observed.decodeRefusals + 1 }
+    : observed
 
 const encodeObservation = (observed: Observation, refused: boolean): Observation =>
-  refused ? { ...observed, encodeRefused: true } : observed
+  refused ? { ...observed, encodeRefusals: observed.encodeRefusals + 1 } : observed
 
 const valueObservation = <A, I>(schema: S.Codec<A, I>, observed: Observation, value: A): Observation => {
   const encoded = encodeStep(schema)(value)
@@ -161,18 +172,25 @@ const valueObservation = <A, I>(schema: S.Codec<A, I>, observed: Observation, va
 }
 
 const valuesObservation = <A, I>(schema: S.Codec<A, I>, values: ReadonlyArray<A>): Observation =>
-  values.reduce<Observation>((observed, value) => valueObservation(schema, observed, value), NO_REFUSAL)
+  values.reduce<Observation>(
+    (observed, value) => valueObservation(schema, observed, value),
+    { ...NOTHING_SAMPLED, sampled: values.length },
+  )
 
-/** R8: the registration sample observes a refusal, or neither; a sample that cannot run synchronously observes neither. */
 const observeOneWay = <A, I>(schema: S.Codec<A, I>): Observation => {
   try {
     return valuesObservation(schema, sampleValuesOf(schema))
   } catch {
-    return NO_REFUSAL
+    return NOTHING_SAMPLED
   }
 }
 
-const refusalObserved = (observation: Observation): boolean => observation.encodeRefused || observation.decodeRefused
+const refusalObserved = (observation: Observation): boolean =>
+  observation.encodeRefusals > 0 || observation.decodeRefusals > 0
+
+const isFullyOneWay = (observation: Observation): boolean =>
+  observation.sampled > 0 &&
+  [observation.encodeRefusals, observation.decodeRefusals].includes(observation.sampled)
 
 const SINGLE_ATOMS: ReadonlyArray<(ast: SchemaAST.AST) => boolean> = [
   SchemaAST.isLiteral,
@@ -247,6 +265,9 @@ const SINGLE_INHABITANT_REASON = 'single-inhabitant schema: a constant codec is 
 const NO_ROUND_TRIP_REASON =
   'no drawn value completed a round trip: every value the generator drew was refused by the codec'
 
+const FULLY_ONE_WAY_REASON =
+  'the codec refused every sampled value in one direction, so the schema has no round trip to test; only the law for its working direction runs'
+
 const NO_DECODE_REASON =
   'no drawn Encoded value decoded: declare the wire format on the Encoded side so the generator can draw it, or write the transformation over the parsed value; until then only examples or contract cases exercise the decoder'
 
@@ -260,6 +281,9 @@ const encodeTitleOf = (name: string, refusalTitle: boolean): string =>
 
 const pairTitleOf = (name: string, refusalTitle: boolean): string =>
   refusalTitle ? `∀x_${name}_→Forbidden|=x` : `∀x_${name}_=x`
+
+const notRunTitleOf = (name: string, sampled: number): string =>
+  `${pairTitleOf(name, false)} (not run: all ${sampled} sampled values refused)`
 
 const registerTypeLaws = <A, I>(
   name: string,
@@ -280,6 +304,16 @@ const registerTypeLaws = <A, I>(
     NO_ROUND_TRIP_REASON,
   )
 }
+
+const registerRoundTrip = <A, I>(
+  name: string,
+  subject: LawSubject<A, I>,
+  observation: Observation,
+  runs: number | undefined,
+): void =>
+  isFullyOneWay(observation)
+    ? notRunProp(notRunTitleOf(name, observation.sampled), FULLY_ONE_WAY_REASON)
+    : registerTypeLaws(name, subject, refusalObserved(observation), runs)
 
 const registerDecodeLaw = <A, I>(name: string, subject: LawSubject<A, I>, runs: number | undefined): void => {
   instancedProp(
@@ -323,8 +357,8 @@ const registerSurvivingLaws = <A, I>(
   observation: Observation,
   runs: number | undefined,
 ): void => {
-  registerDecodeLawIfRefused(name, subject, observation.encodeRefused, runs)
-  registerEncodeLawIfRefused(name, subject, observation.decodeRefused, runs)
+  registerDecodeLawIfRefused(name, subject, observation.encodeRefusals > 0, runs)
+  registerEncodeLawIfRefused(name, subject, observation.decodeRefusals > 0, runs)
 }
 
 const singleInhabitantVerdict = <A, I>(subject: LawSubject<A, I>, value: A): LawVerdict => {
@@ -347,7 +381,7 @@ const lawsOf = <A, I>(name: string, schema: S.Codec<A, I>, options?: RuleOfSchem
   const shortcut = allOf([isSingleInhabitant(schema.ast), !refusalObserved(observation)])
   if (shortcut) return registerSingleInhabitant(name, subject)
   const runs = budgetOf(options)
-  registerTypeLaws(name, subject, refusalObserved(observation), runs)
+  registerRoundTrip(name, subject, observation, runs)
   registerSurvivingLaws(name, subject, observation, runs)
 }
 
@@ -435,11 +469,13 @@ if (import.meta.vitest !== void 0) {
     return registeredTaskCount() - before
   }
 
-  const titlesOf = (register: () => void): ReadonlyArray<string> => {
+  const tasksOf = (register: () => void) => {
     const before = registeredTaskCount()
     register()
-    return TestRunner.getCurrentSuite().tasks.slice(before).map((task) => task.name)
+    return TestRunner.getCurrentSuite().tasks.slice(before)
   }
+
+  const titlesOf = (register: () => void): ReadonlyArray<string> => tasksOf(register).map((task) => task.name)
 
   const titlesLaw = (name: string, titles: ReadonlyArray<string>, expected: ReadonlyArray<string>): void =>
     prop(
@@ -459,13 +495,19 @@ if (import.meta.vitest !== void 0) {
     }),
   )
 
-  const DIGEST_TITLES = titlesOf(() => ruleOfSchemas('ContentDigest', ContentDigest))
+  const DIGEST_TASKS = tasksOf(() => ruleOfSchemas('ContentDigest', ContentDigest))
 
-  titlesLaw('∀t_ContentDigestLaws_→RefusalTitles', DIGEST_TITLES, [
-    '∀x_ContentDigestEnc_→Forbidden|=x',
-    '∀x_ContentDigest_→Forbidden|=x',
+  titlesLaw('∀t_ContentDigestLaws_→DecodeLawOnly', DIGEST_TASKS.map((task) => task.name), [
+    '∀x_ContentDigest_=x (not run: all 33 sampled values refused)',
     '∀i_ContentDigestDec_→Deterministic',
   ])
+
+  it('Should_ReportTheRoundTripAsSkipped_When_TheSchemaIsFullyOneWay', function*({ expect }) {
+    yield* expect(DIGEST_TASKS.map((task) => 'result' in task ? task.result.state : undefined)).toEqual([
+      'skip',
+      'pass',
+    ])
+  })
 
   const Email = S.String.pipe(S.brand('Email'))
 
@@ -512,12 +554,43 @@ if (import.meta.vitest !== void 0) {
   )
 
   titlesLaw(
-    '∀t_SingleForbiddenLaws_→ForbiddenTitles',
+    '∀t_SingleForbiddenLaws_→DecodeLawOnly',
     titlesOf(() => ruleOfSchemas('SingleForbidden', SingleForbidden)),
     [
-      '∀x_SingleForbiddenEnc_→Forbidden|=x',
-      '∀x_SingleForbidden_→Forbidden|=x',
+      '∀x_SingleForbidden_=x (not run: all 33 sampled values refused)',
       '∀i_SingleForbiddenDec_→Deterministic',
+    ],
+  )
+
+  const forbiddenText = SchemaGetter.forbidden<string, string>(() => 'refused')
+
+  const BothForbidden = S.String.pipe(S.decodeTo(S.String, { decode: forbiddenText, encode: forbiddenText }))
+
+  titlesLaw('∀t_BothForbiddenLaws_→DecodeLawOnly', titlesOf(() => ruleOfSchemas('BothForbidden', BothForbidden)), [
+    '∀x_BothForbidden_=x (not run: all 33 sampled values refused)',
+    '∀i_BothForbiddenDec_→Deterministic',
+  ])
+
+  const refusedWhen = (refuses: (value: string) => boolean) =>
+    SchemaGetter.transformEffect<string, string>((value) =>
+      refuses(value) ? Effect.fail(new SchemaIssue.Forbidden({ message: 'refused' })) : Effect.succeed(value)
+    )
+
+  const RefusedInEitherDirection = S.String.pipe(
+    S.decodeTo(S.String, {
+      decode: refusedWhen((value) => value.length > 0),
+      encode: refusedWhen((value) => value.length === 0),
+    }),
+  )
+
+  titlesLaw(
+    '∀t_RefusedInEitherDirectionLaws_→ForbiddenTitles',
+    titlesOf(() => ruleOfSchemas('RefusedInEitherDirection', RefusedInEitherDirection)),
+    [
+      '∀x_RefusedInEitherDirectionEnc_→Forbidden|=x',
+      '∀x_RefusedInEitherDirection_→Forbidden|=x',
+      '∀i_RefusedInEitherDirectionDec_→Deterministic',
+      '∀x_RefusedInEitherDirectionEnc_→Deterministic',
     ],
   )
 
@@ -548,7 +621,7 @@ if (import.meta.vitest !== void 0) {
         holds: (value: string) => roundTripOf(subjectOf(RarelyRefused), value).holds,
       },
     },
-    (subject, [value]) => subject.observation.encodeRefused === false && subject.holds(value),
+    (subject, [value]) => subject.observation.encodeRefusals === 0 && subject.holds(value),
   )
 
   const JsonDigest = S.fromJsonString(ContentDigest)
@@ -557,9 +630,8 @@ if (import.meta.vitest !== void 0) {
 
   const EncodeOnly = S.flip(ContentDigest)
 
-  titlesLaw('∀t_EncodeOnlyLaws_→RefusalAndEncodeTitles', titlesOf(() => ruleOfSchemas('EncodeOnly', EncodeOnly)), [
-    '∀x_EncodeOnlyEnc_→Forbidden|=x',
-    '∀x_EncodeOnly_→Forbidden|=x',
+  titlesLaw('∀t_EncodeOnlyLaws_→EncodeLawOnly', titlesOf(() => ruleOfSchemas('EncodeOnly', EncodeOnly)), [
+    '∀x_EncodeOnly_=x (not run: all 33 sampled values refused)',
     '∀x_EncodeOnlyEnc_→Deterministic',
   ])
 
@@ -606,6 +678,19 @@ if (import.meta.vitest !== void 0) {
       decode: SchemaGetter.transform((value: string) => value),
       encode: SchemaGetter.transformEffect<string, string>(() =>
         Effect.fail(new SchemaIssue.InvalidValue({ message: 'encode is broken' }))
+      ),
+    }),
+  )
+
+  const RefusedOrBrokenEncode = S.String.pipe(
+    S.decodeTo(S.String, {
+      decode: SchemaGetter.transform((value: string) => value),
+      encode: SchemaGetter.transformEffect<string, string>((value) =>
+        Effect.fail(
+          value.length === 0
+            ? new SchemaIssue.Forbidden({ message: 'refused' })
+            : new SchemaIssue.InvalidValue({ message: 'encode is broken' }),
+        )
       ),
     }),
   )
@@ -709,6 +794,14 @@ if (import.meta.vitest !== void 0) {
       )
     )
     yield* expect(instanced ? 'instance' : 'none').toEqual('instance')
+  })
+
+  it('Should_KeepTheRoundTripLaws_When_TheEncodeBreaksOnTheValuesItDoesNotRefuse', function*({ expect }) {
+    const observation = observeOneWay(RefusedOrBrokenEncode)
+    yield* expect({ refused: refusalObserved(observation), oneWay: isFullyOneWay(observation) }).toEqual({
+      refused: true,
+      oneWay: false,
+    })
   })
 
   it('Should_RefuteTheEncodeLaw_When_TheEncodeFailsWithANonForbiddenIssue', function*({ expect }) {

@@ -178,6 +178,11 @@ export const skipIfUninstanced = (context: SkipContext, instanced: boolean, reas
   if (!instanced) context.skip(reason)
 }
 
+export const notRunProp = (name: string, skipReason: string): void =>
+  register(name, async (context) => {
+    skipIfUninstanced(context, false, skipReason)
+  })
+
 export const instancedProp = <const G extends Gens, S>(
   name: string,
   spec: PropertySpec<G, S>,
