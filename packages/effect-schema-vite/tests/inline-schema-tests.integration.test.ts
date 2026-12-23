@@ -1011,8 +1011,10 @@ Feature('Generating codec laws for every schema a package exports').body(({ scen
         'error',
         (s) => Effect.promise(() => failedShardedRunOf(s.pkg, 'missing')),
       ),
-      Then('startup fails naming the missing project')((s, expect) =>
-        expect(s.error).toContain('inlineSchemaTests: project "missing" was not found in test.projects')
+      Then('startup fails naming the missing project and the projects that exist')((s, expect) =>
+        expect(s.error).toContain(
+          'inlineSchemaTests: project "missing" was not found in test.projects. Named inline projects: test, integration.',
+        )
       ),
     ),
   )

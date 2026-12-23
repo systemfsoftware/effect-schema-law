@@ -3,50 +3,53 @@ export const SCHEMA_FILE_SUFFIX = '.schema.ts' as const
 
 export const MESSAGE = '{{name}} is forbidden. Expected: {{expected}}. Actual: {{actual}}. Fix: {{fix}}.' as const
 
-export const CODEC_EXPORT_EXPECTED =
-  'a *.schema.ts file to export only schema declarations — the file declares the schema, and the caller applies the codec at the point of use' as const
+export const exportNameFor = (name: string | null): string => name === null ? 'This export' : `Export ${name}`
 
-export const CODEC_EXPORT_ACTUAL =
-  'an exported const that consumes a schema through a use combinator (encode / decode / Arbitrary.schema / JSON-schema document) instead of declaring one' as const
+export const DEFAULT_EXPORT_NAME = 'default' as const
 
-export const CODEC_EXPORT_FIX =
-  'delete the const and build the codec where the boundary is crossed: import this schema from here and apply S.encodeSync / S.decodeSync / S.decodeUnknownSync / Arbitrary.schema in the consuming module. The schema file is the declaration; the caller is the use.' as const
+const subjectOf = (name: string | null): string => name === null || name === DEFAULT_EXPORT_NAME ? 'it' : name
+
+const constNameOf = (name: string | null): string => name === null || name === DEFAULT_EXPORT_NAME ? 'operation' : name
+
+export const CODEC_EXPORT_EXPECTED = 'only the schema here, with callers building the codec from it' as const
+
+export const CODEC_EXPORT_ACTUAL = 'a value built by encoding, decoding or deriving from a schema' as const
+
+export const codecFixFor = (name: string | null): string =>
+  `delete ${subjectOf(name)} and build it where it is used, e.g. S.decodeUnknownSync(MySchema)(input)`
 
 export const NON_SCHEMA_EXPORT_EXPECTED =
-  'a *.schema.ts file to export only schema declarations (a module-scope const initializing a Schema.* combinator, or a class extending a Schema factory), the type vocabulary those schemas are built from (type aliases, interfaces, enums, type-only namespaces), the type-identity symbols that name a type at runtime (a const initialized to Symbol.for(<literal>) or Symbol(<literal>)), operations whose declared parameter or return type names one of those same-file types, and values whose declarator annotation names one of them' as const
+  'a schema, a type, a Symbol.for(...) type id, or a function or value typed with a type declared in this file' as const
 
-export const NON_SCHEMA_EXPORT_ACTUAL =
-  'an exported value that names no same-file type — not a schema declaration, and not an operation over one or a value of one' as const
+export const NON_SCHEMA_EXPORT_ACTUAL = 'a value that is not a schema and names no type declared in this file' as const
 
-export const NON_SCHEMA_EXPORT_FIX =
-  'delete it, or make it an operation on a type this file declares: add the schema declaration and its type vocabulary, then export the function that takes or returns that type. A function whose inputs and output are only bare primitives has no type home here — brand the value (declare its type as a Schema.brand) and operate on that type in this file, or keep the function private to its one consumer.' as const
+export const nonSchemaFixFor = (name: string | null): string =>
+  `move ${
+    subjectOf(name)
+  } to the module that uses it. If it works on a type this file declares, name that type in its annotation, e.g. (self: MyType) => MyType`
 
 export const MISSING_ANNOTATION_EXPORT_EXPECTED =
-  'an exported function in a *.schema.ts file to declare its parameter and return types, so the signature names the same-file type the operation is homed by' as const
+  'written parameter and return types that name a type declared in this file' as const
 
-export const MISSING_ANNOTATION_EXPORT_ACTUAL =
-  'an exported function whose parameters and return type carry no explicit type annotation, so nothing in the file names the type it operates on' as const
+export const MISSING_ANNOTATION_EXPORT_ACTUAL = 'no type annotation' as const
 
-export const MISSING_ANNOTATION_EXPORT_FIX =
-  'write the annotations: `export const positionAt = (starts: LineStarts, offset: Offset): Position => ...` — each type must be one this file declares (a schema declaration, type alias, interface or enum), so the signature names the same-file type the operation is homed by' as const
+export const missingAnnotationFixFor = (name: string | null): string =>
+  `export const ${constNameOf(name)}: (self: MyType) => MyType = (self) => { ... }, where this file declares MyType`
 
-export const EFFECT_CARRIER_EXPORT_EXPECTED =
-  'a *.schema.ts file to export operations over data — a function returning an Effect, Stream or Layer is a live computation, whose home is the handle, service or workflow that owns that machine' as const
+export const EFFECT_CARRIER_EXPORT_EXPECTED = 'functions that return plain data' as const
 
-export const EFFECT_CARRIER_EXPORT_ACTUAL =
-  'an exported function whose return type annotation names an Effect, Stream or Layer carrier' as const
+export const EFFECT_CARRIER_EXPORT_ACTUAL = 'a declared return type of Effect, Stream or Layer' as const
 
-export const EFFECT_CARRIER_EXPORT_FIX =
-  'move it to the module that owns the machine: a `*.handle.ts`, `*.service.ts` or `*.workflow.ts` may return `Effect.Effect<A, E, R>`; a schema file exports the data type and the operations that return plain data over it' as const
+export const effectCarrierFixFor = (name: string | null): string =>
+  `move ${subjectOf(name)} to the *.service.ts, *.handle.ts or *.workflow.ts file that runs it`
 
-export const REEXPORT_EXPECTED =
-  'a *.schema.ts file to be a declaration locus — it exports what it declares, and nothing else' as const
+export const reexportNameFor = (origin: string): string => `Re-export of ${origin}`
 
-export const REEXPORT_ACTUAL_TEMPLATE =
-  'a re-export that routes the surface of {{source}} through this file instead of declaring its own' as const
+export const REEXPORT_EXPECTED = 'only exports of what this file declares' as const
 
-export const REEXPORT_FIX =
-  "delete the re-export and import from the owning module where the names are used; re-exporting hides this file's true surface and lets foreign values leak into the exports the schema-law suite scans" as const
+export const REEXPORT_ACTUAL = 'an export of something declared in another module' as const
+
+export const REEXPORT_FIX = 'delete the re-export and import from the module that declares it' as const
 
 export const meta = {
   type: 'problem',

@@ -1,15 +1,16 @@
 import { defineRule } from '@oxlint/plugins'
 import type { Context, ESTree } from '@oxlint/plugins'
 import {
-  ACTUAL_TXT,
-  ANONYMOUS_NAME,
+  DEFAULT_TAG,
+  errorFixFor,
   EXPECTED_TAGGED_ERROR,
   EXPECTED_TAGGED_STRUCT,
-  FIX,
   meta,
-  NAME_SUFFIX,
+  nameFor,
+  structFixFor,
   TAG_NAME,
 } from './no-manual-tag-member.config.js'
+import { snippetOf } from './source-snippet.js'
 
 export type MessageIds = 'forbidden'
 
@@ -84,6 +85,16 @@ const namedAncestorOf = (node: ESTree.TSPropertySignature): string | null => {
   return null
 }
 
+const IDENTIFIER = /^[A-Za-z_$][\w$]*$/u
+
+/** The declared tag when it is one string literal that can name a type, else a placeholder. */
+const tagOf = (node: ESTree.TSPropertySignature): string => {
+  const type = node.typeAnnotation?.typeAnnotation
+  if (type?.type !== 'TSLiteralType' || type.literal.type !== 'Literal') return DEFAULT_TAG
+  const value = type.literal.value
+  return typeof value === 'string' && IDENTIFIER.test(value) ? value : DEFAULT_TAG
+}
+
 export const noManualTagMember = defineRule({
   meta,
   create(context: Context) {
@@ -94,20 +105,17 @@ export const noManualTagMember = defineRule({
       TSPropertySignature(node: ESTree.TSPropertySignature) {
         if (!isTagKey(node.key)) return
 
-        const ancestor = namedAncestorOf(node)
-        const name = `${ancestor ?? ANONYMOUS_NAME} ${NAME_SUFFIX}`
-        const expected = isErrorShaped(siblingNamesOf(node))
-          ? EXPECTED_TAGGED_ERROR
-          : EXPECTED_TAGGED_STRUCT
+        const isError = isErrorShaped(siblingNamesOf(node))
+        const tag = tagOf(node)
 
         context.report({
           node,
           messageId: 'forbidden',
           data: {
-            name,
-            expected,
-            actual: ACTUAL_TXT,
-            fix: FIX,
+            name: nameFor(namedAncestorOf(node)),
+            expected: isError ? EXPECTED_TAGGED_ERROR : EXPECTED_TAGGED_STRUCT,
+            actual: snippetOf(context, node),
+            fix: isError ? errorFixFor(tag) : structFixFor(tag),
           },
         })
       },

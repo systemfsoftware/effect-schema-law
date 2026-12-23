@@ -1,4 +1,5 @@
 import { Cause, Exit, Match, Schema, SchemaIssue } from 'effect'
+import { CodecDefect } from './law-failure.schema.js'
 
 const ValueTag = { _tag: 'Value' } as const
 const RefusedTag = { _tag: 'Refused' } as const
@@ -14,7 +15,9 @@ interface CodecValue<A> extends ValueTag {
 
 interface CodecRefused extends RefusedTag {}
 
-interface CodecFailed extends FailedTag {}
+interface CodecFailed extends FailedTag {
+  readonly issue: string
+}
 
 /**
  * What one side of a codec returned for one input.
@@ -24,13 +27,19 @@ interface CodecFailed extends FailedTag {}
  * - `Failed` — a step failure with at least one leaf issue that is not `Forbidden`.
  *
  * A defect — the step died, was interrupted, or failed with a non-schema reason — is thrown, so the property runner
- * reports it as `LawErred` with the drawn values, never as a refusal.
+ * reports it as `LawErred` with the drawn values and the side that raised it, never as a refusal.
  */
-export type CodecStep<A> = CodecValue<A> | CodecRefused | CodecFailed
+export type CodecStep<A> = CodecValue<A> | CodecNonValue
+
+/** A step that returned no value. */
+export type CodecNonValue = CodecRefused | CodecFailed
 
 const refused: CodecRefused = RefusedTag
 
-const failed: CodecFailed = FailedTag
+const failed = (cause: Cause.Cause<Schema.SchemaError>): CodecFailed => ({
+  ...FailedTag,
+  issue: cause.reasons.filter(Cause.isFailReason).map((reason) => reason.error.message).join('\n'),
+})
 
 const codecValue = <A>(value: A): CodecValue<A> => ({ ...ValueTag, value })
 
@@ -56,22 +65,27 @@ const isRefusal = (issues: ReadonlyArray<SchemaIssue.Issue>): boolean => {
   return leaves.length > 0 && leaves.every((leaf) => leaf._tag === 'Forbidden')
 }
 
-const issuesOf = (cause: Cause.Cause<Schema.SchemaError>): ReadonlyArray<SchemaIssue.Issue> =>
+const issuesOf = (
+  step: CodecDefect['step'],
+  cause: Cause.Cause<Schema.SchemaError>,
+): ReadonlyArray<SchemaIssue.Issue> =>
   cause.reasons.map((reason) => {
-    if (!Cause.isFailReason(reason)) throw Cause.squash(cause)
+    if (!Cause.isFailReason(reason)) throw new CodecDefect({ step, cause: Cause.squash(cause) })
     return reason.error.issue
   })
 
-const failureStep = (cause: Cause.Cause<Schema.SchemaError>): CodecRefused | CodecFailed =>
-  isRefusal(issuesOf(cause)) ? refused : failed
+const failureStep = (
+  step: CodecDefect['step'],
+  cause: Cause.Cause<Schema.SchemaError>,
+): CodecNonValue => isRefusal(issuesOf(step, cause)) ? refused : failed(cause)
 
-const stepOf = <A>(exit: Exit.Exit<A, Schema.SchemaError>): CodecStep<A> =>
-  Exit.isSuccess(exit) ? codecValue(exit.value) : failureStep(exit.cause)
+const stepOf = <A>(step: CodecDefect['step'], exit: Exit.Exit<A, Schema.SchemaError>): CodecStep<A> =>
+  Exit.isSuccess(exit) ? codecValue(exit.value) : failureStep(step, exit.cause)
 
 /** Encode one `Type` value, collecting every issue the codec reports for it. */
 export const encodeStep = <A, I>(schema: Schema.Codec<A, I>) => (value: A): CodecStep<I> =>
-  stepOf(Schema.encodeExit(schema, { errors: 'all' })(value))
+  stepOf('encode', Schema.encodeExit(schema, { errors: 'all' })(value))
 
 /** Decode one `Encoded` value, collecting every issue the codec reports for it. */
 export const decodeStep = <A, I>(schema: Schema.Codec<A, I>) => (value: I): CodecStep<A> =>
-  stepOf(Schema.decodeExit(schema, { errors: 'all' })(value))
+  stepOf('decode', Schema.decodeExit(schema, { errors: 'all' })(value))

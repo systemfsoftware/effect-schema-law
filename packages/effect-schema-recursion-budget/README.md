@@ -60,7 +60,7 @@ If you already use [`@systemfsoftware/effect-schema-vite`](https://github.com/sy
 
 A hand-written `toCodecArbitrary` in the same annotation wins — the transform never overwrites a declaration. It only parses `.ts` modules that mention `recursionBudget`; virtual modules and files under `/node_modules/` are skipped.
 
-A declared budget that nothing materialized fails loudly rather than silently generating stock values: `recursionLaws` from `@systemfsoftware/effect-schema-law` reports `Budget_RequiresTransform` naming the plugin to register. A malformed budget — a non-integer or sub-1 `maxDepth`, or a `depthSize` outside the three literals — refuses the module at load with `recursionBudget: expected …`. An annotation on a suspension that does not wrap a `Schema.Union`, or whose members all reach the cycle, refuses derivation with a named error.
+A declared budget that nothing materialized fails loudly rather than silently generating stock values: `recursionLaws` from `@systemfsoftware/effect-schema-law` reports `Budget_RequiresTransform` with the two causes to check: the plugin is not registered, or the schema is not written as `const X = Schema.suspend(...).annotate({ recursionBudget: ... })` in a `.ts` file. A malformed budget — a non-integer or sub-1 `maxDepth`, or a `depthSize` outside the three literals — refuses the module at load with `recursionBudget: expected …`. An annotation on a suspension that does not wrap a `Schema.Union`, or whose members all reach the cycle, refuses derivation with a named error.
 
 ## API
 

@@ -1,9 +1,14 @@
-export const EXPECTED = "S.TaggedError or Schema.TaggedError from 'effect' package" as const
+export const NAME = 'Data.TaggedError' as const
 
-export const FIX = "import { Schema as S } from 'effect' and use S.TaggedError('TagName')<{}>" as const
+export const EXPECTED = "S.TaggedError, with S imported as import { Schema as S } from 'effect'" as const
+
+export const fixFor = (className: string, tag: string): string =>
+  `in a *.schema.ts file, class ${className} extends S.TaggedError<${className}>()('${tag}', { reason: S.String }) { override get message(): string { return this.reason } }`
+
+export const DEFAULT_TAG = 'MyError' as const
 
 export const MESSAGE_NO_DATA_TAGGED_ERROR =
-  "'{{name}}' is forbidden. Expected: {{expected}}. Actual: {{actual}}. Fix: {{fix}}."
+  '{{name}} is forbidden. Expected: {{expected}}. Actual: {{actual}}. Fix: {{fix}}.'
 
 export const meta = {
   type: 'suggestion',

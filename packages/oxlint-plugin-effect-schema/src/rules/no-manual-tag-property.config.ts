@@ -2,17 +2,17 @@ import { Effect, Schema as S } from 'effect'
 
 export const TAG_NAME = '_tag' as const
 
-export const DEFAULT_EXPECTED =
-  'Schema.TaggedClass or Schema.TaggedError from effect (Schema as S from "effect")' as const
+export const DEFAULT_EXPECTED = 'a class whose tag comes from S.TaggedClass or S.TaggedError' as const
 
 export const DEFAULT_FIX =
-  "Replace manual _tag with class MyClass extends S.TaggedClass<MyClass>('TagName')('variantName', { ... }) {} for variants, or class MyError extends S.TaggedError<MyError>()('MyError', { ... }) {} for errors" as const
-
-export const ACTUAL_TXT = 'manual _tag property declaration' as const
-
-export const NAME_SUFFIX = 'with manual _tag property' as const
+  "in a *.schema.ts file, class MyClass extends S.TaggedClass<MyClass>()('MyClass', { ... }) {}, or for an error: class MyError extends S.TaggedError<MyError>()('MyError', { reason: S.String }) { override get message(): string { return this.reason } }" as const
 
 export const ANONYMOUS_NAME = '<anonymous>' as const
+
+export const nameFor = (className: string): string =>
+  className === ANONYMOUS_NAME
+    ? 'A hand-written _tag in an anonymous class'
+    : `A hand-written _tag in class ${className}`
 
 export const Options = S.Struct({
   allow: S.Array(S.String).pipe(

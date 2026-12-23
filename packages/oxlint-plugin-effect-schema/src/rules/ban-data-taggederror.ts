@@ -1,10 +1,26 @@
 import { defineRule } from '@oxlint/plugins'
 import type { Context, ESTree } from '@oxlint/plugins'
-import { EXPECTED, FIX, meta } from './ban-data-taggederror.config.js'
+import { DEFAULT_TAG, EXPECTED, fixFor, meta, NAME } from './ban-data-taggederror.config.js'
+import { snippetOf } from './source-snippet.js'
 
 export type Options = []
 
 export type MessageIds = 'noDataTaggedError'
+
+const IDENTIFIER = /^[A-Za-z_$][\w$]*$/u
+
+const tagOf = (node: ESTree.Node): string => {
+  const argument = node.type === 'CallExpression' ? node.arguments[0] : undefined
+  return argument?.type === 'Literal' && typeof argument.value === 'string' ? argument.value : DEFAULT_TAG
+}
+
+/** The class or const the error is bound to, else its tag when that can name a class. */
+const classNameOf = (node: ESTree.Node, tag: string): string => {
+  const parent = node.parent
+  if (parent?.type === 'ClassDeclaration' && parent.id !== null) return parent.id.name
+  if (parent?.type === 'VariableDeclarator' && parent.id.type === 'Identifier') return parent.id.name
+  return IDENTIFIER.test(tag) ? tag : DEFAULT_TAG
+}
 
 export const banDataTaggedError = defineRule({
   meta,
@@ -19,15 +35,16 @@ export const banDataTaggedError = defineRule({
     let dataLocalName: string | null = null
     let hasLocalDataVariable = false
 
-    const reportViolation = (node: ESTree.Node, name: string) => {
+    const reportViolation = (node: ESTree.Node) => {
+      const tag = tagOf(node)
       context.report({
         node,
         messageId: 'noDataTaggedError',
         data: {
-          name,
+          name: NAME,
           expected: EXPECTED,
-          actual: name,
-          fix: FIX,
+          actual: snippetOf(context, node),
+          fix: fixFor(classNameOf(node, tag), tag),
         },
       })
     }
@@ -102,7 +119,7 @@ export const banDataTaggedError = defineRule({
         const { callee } = node
 
         if (isDataTaggedError(callee)) {
-          reportViolation(node, 'Data.TaggedError')
+          reportViolation(node)
         }
       },
 
@@ -118,7 +135,7 @@ export const banDataTaggedError = defineRule({
         // Handle: extends Data.TaggedError('N') or extends Data.TaggedError('N')<Type>
         if (node.superClass.type === 'CallExpression') {
           if (isDataTaggedError(node.superClass.callee)) {
-            reportViolation(node.superClass, 'Data.TaggedError')
+            reportViolation(node.superClass)
           }
         }
       },
@@ -142,7 +159,7 @@ export const banDataTaggedError = defineRule({
           return
         }
 
-        reportViolation(node, 'Data.TaggedError')
+        reportViolation(node)
       },
     }
   },

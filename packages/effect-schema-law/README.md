@@ -39,7 +39,22 @@ Call `ruleOfSchemas(name, schema)` at the top level of a Vitest test file, or in
 - **Determinism** — when a refusal is observed, an additional law checks that decoding or encoding twice yields the same outcome and equivalent values.
 - **Never a silent pass** — a law whose draws never produce an instance ends skipped with a reason. A refutation is raised before the skip decision.
 
-Failing laws report the drawn counterexample, shrunk by Effect's `Arbitrary` runner. A draw the schema's `Arbitrary` cannot produce, or an Effect verdict that fails, is reported as its own failure, never as a refutation.
+A failing law says what broke, shows the shrunk input and what the codec did with it, and suggests a fix:
+
+```text
+LawRefuted: ∀x_EmailEnc_=x: decoding the encoded value returned a different value
+  input: "\t"
+  encoded: "\t"
+  decoded: ""
+  expected: decoded equals input
+  fix: make decode undo encode. If decode normalizes on purpose, accept only normalized values on the Type side, ...
+```
+
+| Failure         | Meaning                                                                                              |
+| --------------- | ---------------------------------------------------------------------------------------------------- |
+| `LawRefuted`    | The codec ran and broke the law. A codec that fails with a schema issue shows that issue.            |
+| `LawErred`      | The codec threw or ran asynchronously. `step` names the side, and the original error is the `cause`. |
+| `LawDrawFailed` | No input could be generated, so the law was not judged.                                              |
 
 ## Options and API
 

@@ -4,13 +4,12 @@ import { originFinalMember, resolveImportOrigin } from '@systemfsoftware/oxlint-
 import { isSchemaVocabularyOrigin } from './SchemaVocabulary.js'
 import {
   ACTUAL,
-  ANONYMOUS_NAME,
   EXPECTED,
   FIX,
   isExemptFile,
   MESSAGE_MEMBER,
   meta,
-  NAME_SUFFIX,
+  nameFor,
   TAG_ERROR_MEMBER,
 } from './tagged-error-requires-message.config.js'
 
@@ -57,8 +56,6 @@ const taggedErrorMemberOf = (superClass: ESTree.Node, getScope: GetScope): ESTre
   return originFinalMember(origin) === TAG_ERROR_MEMBER ? current : null
 }
 
-const classNameOf = (node: ESTree.Class): string => node.id?.type === 'Identifier' ? node.id.name : ANONYMOUS_NAME
-
 export const taggedErrorRequiresMessage = defineRule({
   meta,
   create(context: Context) {
@@ -77,7 +74,7 @@ export const taggedErrorRequiresMessage = defineRule({
         node: member,
         messageId: 'missingMessage',
         data: {
-          name: `class ${classNameOf(node)} ${NAME_SUFFIX}`,
+          name: nameFor(node.id?.name ?? null),
           expected: EXPECTED,
           actual: ACTUAL,
           fix: FIX,

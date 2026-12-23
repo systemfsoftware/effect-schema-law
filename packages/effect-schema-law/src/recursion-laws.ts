@@ -1,7 +1,7 @@
 /// <reference types="vitest/import-meta" />
 import { Effect, Function, Schema as S, SchemaAST } from 'effect'
 import * as Arbitrary from 'effect/Arbitrary'
-import { effectProp, prop } from './property.js'
+import { broken, effectLaw, effectProp, type LawVerdict, prop, show } from './property.js'
 
 const SAMPLE_DRAWS = 2000
 const TREE_SAMPLE_SEEDS = 3
@@ -276,8 +276,72 @@ const sampleSizeOf = (maxDepth: number, union: SchemaAST.Union | undefined): num
 const deepShareOf = (sample: ReadonlyArray<unknown>): number =>
   sample.filter((value) => maxNestingDepthOf(value) >= DEEP_DEPTH).length / sample.length
 
+const isMissingFrom = (sample: ReadonlyArray<unknown>) => (member: S.Top): boolean => !sample.some(S.is(member))
+
 const coversEveryVariant = (sample: ReadonlyArray<unknown>, members: ReadonlyArray<S.Top>): boolean =>
-  members.length > 0 && members.every((member) => sample.some((value) => S.is(member)(value)))
+  members.length > 0 && !members.some(isMissingFrom(sample))
+
+const literalOf = (signature: SchemaAST.PropertySignature): ReadonlyArray<string> =>
+  SchemaAST.isLiteral(signature.type) ? [`${String(signature.name)}: ${show(signature.type.literal)}`] : []
+
+const discriminatorsOf = (ast: SchemaAST.AST): ReadonlyArray<string> =>
+  SchemaAST.isObjects(ast) ? ast.propertySignatures.flatMap(literalOf) : []
+
+const shapeNameOf = (ast: SchemaAST.AST, position: number): string => {
+  const discriminators = discriminatorsOf(ast)
+  return discriminators.length === 0 ? `union member ${position}` : `{ ${discriminators.join(', ')} }`
+}
+
+const variantNameOf = (member: S.Top, index: number): string =>
+  SchemaAST.resolveIdentifier(member.ast) ?? shapeNameOf(member.ast, index + 1)
+
+const missingVariantsOf = (sample: ReadonlyArray<unknown>, members: ReadonlyArray<S.Top>): ReadonlyArray<string> => {
+  const isMissing = isMissingFrom(sample)
+  return members.flatMap((member, index) => isMissing(member) ? [variantNameOf(member, index)] : [])
+}
+
+const HELD: LawVerdict = { holds: true, instance: true }
+
+const variantsVerdict = (sample: ReadonlyArray<unknown>, members: ReadonlyArray<S.Top>): LawVerdict => {
+  const missing = missingVariantsOf(sample, members)
+  return missing.length === 0
+    ? HELD
+    : broken('VariantMissing', [['missing', missing.join(', ')], ['values generated', String(sample.length)]])
+}
+
+const nestingVerdict = (sample: ReadonlyArray<unknown>, allowed: number): LawVerdict => {
+  const tooDeep = sample.find((value) => maxNestingDepthOf(value) > allowed)
+  return tooDeep === undefined
+    ? HELD
+    : broken('NestingTooDeep', [
+      ['value', show(tooDeep)],
+      ['depth', String(maxNestingDepthOf(tooDeep))],
+      ['allowed depth', String(allowed)],
+    ])
+}
+
+const deepShareVerdict = (sample: ReadonlyArray<unknown>): LawVerdict =>
+  deepShareOf(sample) > 0
+    ? HELD
+    : broken('NestingTooShallow', [
+      [
+        'deepest value',
+        String(sample.reduce<number>((deepest, value) => Math.max(deepest, maxNestingDepthOf(value)), 0)),
+      ],
+      ['target depth', String(DEEP_DEPTH)],
+      ['values generated', String(sample.length)],
+    ])
+
+const measureVerdict = (value: unknown): LawVerdict => {
+  const depth = maxNestingDepthOf(value)
+  const wrapped = maxNestingDepthOf({ v: value })
+  return wrapped === depth + 1
+    ? HELD
+    : broken('DepthMeasureWrong', [['value', show(value)], ['depth', String(depth)], [
+      'wrapped depth',
+      String(wrapped),
+    ]])
+}
 
 const isUnionAtRoot = (root: SchemaAST.AST, union: SchemaAST.Union): boolean => {
   if (root === union) return true
@@ -298,7 +362,7 @@ const rootCycleUnion = (root: SchemaAST.AST): SchemaAST.Union | undefined => {
 const throwIfMissingHook = (label: string, root: SchemaAST.AST): void => {
   if (hasDerivationHook(root)) return
   throw new Error(
-    `recursionBudget is declared on ${label} but nothing materialized it — Budget_RequiresTransform: register the recursion-budget Vite plugin in this package's vitest configuration`,
+    `Budget_RequiresTransform: ${label} declares recursionBudget, but no generator was built from it. Check both: the Vitest config registers inlineSchemaTests(...) or recursionBudgetTransform(); and the schema is declared directly in a .ts file as const ${label} = Schema.suspend(() => ...).annotate({ recursionBudget: { maxDepth: 6, depthSize: 'small' } })`,
   )
 }
 
@@ -316,16 +380,9 @@ const maxDepthOfBudget = (budget: { readonly maxDepth: number } | undefined): nu
   return budget.maxDepth
 }
 
-const coversMemberOf = (
-  members: ReadonlyArray<S.Top>,
-): (sample: ReadonlyArray<unknown>) => boolean =>
-(sample) => coversEveryVariant(sample, members)
-
 type RecursionSubject = {
   readonly sample: (seed: number) => Effect.Effect<ReadonlyArray<unknown>, Arbitrary.SampleError>
-  readonly depth: (value: unknown) => number
-  readonly deepShare: (sample: ReadonlyArray<unknown>) => number
-  readonly covers: (sample: ReadonlyArray<unknown>) => boolean
+  readonly members: ReadonlyArray<S.Top>
 }
 
 const recursionSubjectOf = (
@@ -334,9 +391,7 @@ const recursionSubjectOf = (
   size: number,
 ): RecursionSubject => ({
   sample: (seed: number) => sampledAt(arbitrary, seed, size),
-  depth: maxNestingDepthOf,
-  deepShare: deepShareOf,
-  covers: coversMemberOf(members),
+  members,
 })
 
 const registerDeepShareLaw = (
@@ -345,10 +400,10 @@ const registerDeepShareLaw = (
   maxDepth: number,
 ): void => {
   if (maxDepth <= STOCK_MAX_DEPTH) return
-  effectProp(
+  effectLaw(
     `∀s_${label}DeepShare_≠Zero`,
     { of: [S.Int], subject: recursionSubject, runs: TREE_SAMPLE_SEEDS },
-    (subject, [seed]) => subject.sample(seed).pipe(Effect.map((sample) => subject.deepShare(sample) > 0)),
+    (subject, [seed]) => subject.sample(seed).pipe(Effect.map(deepShareVerdict)),
   )
 }
 
@@ -368,33 +423,31 @@ export const recursionLaws: {
     const maxDepth = maxDepthOfBudget(budget)
     const recursionSubject = recursionSubjectOf(arbitrary, members, sampleSizeOf(maxDepth, union))
 
-    effectProp(
+    effectLaw(
       `∀s_${label}Nesting_≤MaxDepth1`,
       { of: [S.Int], subject: recursionSubject, runs: TREE_SAMPLE_SEEDS },
-      (subject, [seed]) =>
-        subject.sample(seed).pipe(
-          Effect.map((sample) => sample.every((value) => subject.depth(value) <= maxDepth + 1)),
-        ),
+      (subject, [seed]) => subject.sample(seed).pipe(Effect.map((sample) => nestingVerdict(sample, maxDepth + 1))),
     )
 
     registerDeepShareLaw(label, recursionSubject, maxDepth)
 
-    effectProp(
+    effectLaw(
       `∀s_${label}Variants_⊇Declared`,
       { of: [S.Int], subject: recursionSubject, runs: TREE_SAMPLE_SEEDS },
-      (subject, [seed]) => subject.sample(seed).pipe(Effect.map((sample) => subject.covers(sample))),
+      (subject, [seed]) => subject.sample(seed).pipe(Effect.map((sample) => variantsVerdict(sample, subject.members))),
     )
 
-    prop(
+    effectLaw(
       `∀v_${label}_DepthPlusOne`,
       { of: [arbitrary], subject: recursionSubject, runs: TREE_SAMPLE_SEEDS },
-      (subject, [value]) => subject.depth({ v: value }) === subject.depth(value) + 1,
+      (_subject, [value]) => Effect.succeed(measureVerdict(value)),
     )
   },
 )
 
 if (import.meta.vitest !== void 0) {
   const { Schema: S, Exit } = await import('effect')
+  const { it } = await import('@systemfsoftware/vitest')
   type Codec = S.Codec<unknown, unknown>
   const MAX_DEPTH = 8
   const NESTING_CAP = MAX_DEPTH + 1
@@ -636,6 +689,13 @@ if (import.meta.vitest !== void 0) {
         Effect.map((sample) => subject.coversEveryVariant(sample, declaredMembersOf(ANNOTATED_EXPR))),
       ),
   )
+
+  it('Should_NameOnlyTheMissingVariants_When_TheSampleLacksSome', function*({ expect }) {
+    const members = declaredMembersOf(DROPPED_MEMBER_EXPR).slice(0, 3)
+    yield* expect(variantsVerdict([{ _tag: 'Lit', value: 1 }], members)).toEqual(
+      broken('VariantMissing', [['missing', '{ _tag: "Id" }, { _tag: "Binary" }'], ['values generated', '1']]),
+    )
+  })
 
   effectProp(
     '∀s_CollapsedSubset_⊥FullUnionCoverage',

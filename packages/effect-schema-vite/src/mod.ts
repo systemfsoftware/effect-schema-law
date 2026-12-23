@@ -95,10 +95,21 @@ const projectNameOf = (project: InlineProjectConfig): unknown => project.test?.n
 const matchingInlineProject = (entry: unknown, projectName: string): boolean =>
   isInlineProject(entry) && projectNameOf(entry) === projectName
 
+const isString = (value: unknown): value is string => typeof value === 'string'
+
+const projectNamesIn = (projects: readonly unknown[]): string => {
+  const names = projects.filter(isInlineProject).map(projectNameOf).filter(isString)
+  return names.length === 0 ? 'none' : names.join(', ')
+}
+
 const requireProject = (projects: readonly unknown[], projectName: string): InlineProjectConfig => {
   const project = projects.find((entry) => matchingInlineProject(entry, projectName))
   if (!isInlineProject(project)) {
-    throw new Error(`inlineSchemaTests: project "${projectName}" was not found in test.projects`)
+    throw new Error(
+      `inlineSchemaTests: project "${projectName}" was not found in test.projects. Named inline projects: ${
+        projectNamesIn(projects)
+      }. Set \`project\` to one of them`,
+    )
   }
   return project
 }
@@ -135,7 +146,9 @@ const projectsOf = (cfg: InlineTestContainer): readonly unknown[] | undefined =>
 const appendProjectInclude = (cfg: InlineTestContainer, projectName: string, glob: string): void => {
   const projects = projectsOf(cfg)
   if (!Array.isArray(projects)) {
-    throw new Error('inlineSchemaTests: `project` requires a config with test.projects')
+    throw new Error(
+      `inlineSchemaTests: \`project\` is "${projectName}", but the Vitest config has no test.projects array. Remove \`project\`, or add test: { projects: [{ test: { name: '${projectName}' } }] }`,
+    )
   }
   const project = requireProject(projects, projectName)
   testOf(project).include = appendGlob(inheritedIncludeOf(cfg, project), glob)
@@ -143,7 +156,9 @@ const appendProjectInclude = (cfg: InlineTestContainer, projectName: string, glo
 
 const appendRootInclude = (cfg: InlineTestContainer, projectsConfigured: boolean, glob: string): void => {
   if (projectsConfigured) {
-    throw new Error('inlineSchemaTests: `project` is required when `test.projects` is configured')
+    throw new Error(
+      "inlineSchemaTests: `project` is required because the Vitest config sets test.projects. Name the project that runs the generated tests, e.g. inlineSchemaTests({ shards: 16, project: 'unit' })",
+    )
   }
   testOf(cfg).include = appendGlob(rootIncludeOf(cfg), glob)
 }
@@ -249,7 +264,9 @@ const isVitestTestRun = (env: ConfigEnv): boolean => process.env['VITEST'] === '
 
 export const inlineSchemaTests = (options: InlineSchemaTestsOptions): Plugin => {
   if (!isObject(options)) {
-    throw new Error('inlineSchemaTests: options are required. Example: inlineSchemaTests({ shards: 16 })')
+    throw new Error(
+      'inlineSchemaTests: expected an options object with `shards`. Example: inlineSchemaTests({ shards: 16 })',
+    )
   }
   const runBudgets = options.runs
   const projectName = options.project

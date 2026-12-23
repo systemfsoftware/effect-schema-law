@@ -1,14 +1,14 @@
 import { createRuleTester } from './_tester.js'
 
 import {
-  actualWithSuspends,
+  actualFor,
   EXPECTED,
-  FIX,
-  NAME,
+  fixFor,
+  nameFor,
   UNBUDGETED_ACTUAL,
   UNBUDGETED_EXPECTED,
-  UNBUDGETED_FIX,
-  UNBUDGETED_NAME,
+  unbudgetedFixFor,
+  unbudgetedNameFor,
 } from '../schema-recursive-union-budget.config.js'
 import { schemaRecursiveUnionBudget } from '../schema-recursive-union-budget.js'
 
@@ -16,18 +16,18 @@ const ruleTester = createRuleTester()
 
 const DOMAIN_FILE = '/repo/pkg/src/domain.schema.ts'
 
-const budgetError = (count: number) => ({
+const budgetError = (name: string, count: number) => ({
   messageId: 'recursiveUnionBudget',
-  data: { name: NAME, expected: EXPECTED, actual: actualWithSuspends(count), fix: FIX },
+  data: { name: nameFor(name), expected: EXPECTED, actual: actualFor(count), fix: fixFor(name) },
 })
 
-const unbudgetedError = () => ({
+const unbudgetedError = (name: string) => ({
   messageId: 'unbudgetedRecursionUnion',
   data: {
-    name: UNBUDGETED_NAME,
+    name: unbudgetedNameFor(name),
     expected: UNBUDGETED_EXPECTED,
     actual: UNBUDGETED_ACTUAL,
-    fix: UNBUDGETED_FIX,
+    fix: unbudgetedFixFor(name),
   },
 })
 
@@ -332,37 +332,37 @@ ruleTester.run('schema-recursive-union-budget', schemaRecursiveUnionBudget, {
       name: 'Should_Report_When_CycleCarriesSevenSuspendMembers',
       code: cyclicUnion(7),
       filename: DOMAIN_FILE,
-      errors: [budgetError(7)],
+      errors: [budgetError('ExprSchema', 7)],
     },
     {
       name: 'Should_Report_When_CycleCarriesSixSuspendMembers',
       code: cyclicUnion(6),
       filename: DOMAIN_FILE,
-      errors: [budgetError(6)],
+      errors: [budgetError('ExprSchema', 6)],
     },
     {
       name: 'Should_Report_When_RecursionPointDeclaresNoBudget',
       code: recursionPoint(''),
       filename: DOMAIN_FILE,
-      errors: [unbudgetedError()],
+      errors: [unbudgetedError('AstNode')],
     },
     {
       name: 'Should_Report_When_RecursionPointAnnotatesOnlyItsIdentifier',
       code: recursionPoint(".annotate({ identifier: 'AstNode' })"),
       filename: DOMAIN_FILE,
-      errors: [unbudgetedError()],
+      errors: [unbudgetedError('AstNode')],
     },
     {
       name: 'Should_Report_When_SchemaModuleIsNamespaceImported',
       code: NAMESPACE_MODULE_UNION,
       filename: DOMAIN_FILE,
-      errors: [budgetError(7)],
+      errors: [budgetError('ExprSchema', 7)],
     },
     {
       name: 'Should_Report_When_SuspendAndUnionAreNamedImports',
       code: NAMED_IMPORT_UNION,
       filename: DOMAIN_FILE,
-      errors: [budgetError(6)],
+      errors: [budgetError('ExprSchema', 6)],
     },
   ],
 })

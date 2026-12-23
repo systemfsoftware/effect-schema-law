@@ -79,17 +79,23 @@ export const dataSchemaExportsByType = (
       const project = snapshot.getDefaultProjectForFile(m.filePath)
       const sourceFile = project?.program.getSourceFile(m.filePath)
       if (project === undefined || sourceFile === undefined) {
-        throw new Error(`TypeScript opened no program containing ${m.filePath}`)
+        throw new Error(
+          `Schema discovery: TypeScript did not load ${m.filePath}. Check that the file exists and that a tsconfig.json includes it`,
+        )
       }
       const { checker } = project
       const moduleSymbol = checker.getSymbolAtLocation(sourceFile)
       const aliases = byFile.get(m.filePath)?.aliases
       const probes = moduleSymbol && aliases && probeTypesIn(checker, moduleSymbol, aliases)
       if (moduleSymbol === undefined || probes === undefined) {
-        throw new Error(`TypeScript did not read the Schema aliases appended to ${m.filePath}`)
+        throw new Error(
+          `Schema discovery: TypeScript could not read the exports of ${m.filePath}. Run tsc on its project and fix any errors in that file`,
+        )
       }
       if (!isResolvedObjectType(probes.error) || isAssignableToEveryType(probes.error)) {
-        throw new Error(`TypeScript did not resolve the Error probe appended to ${m.filePath}`)
+        throw new Error(
+          `Schema discovery: TypeScript could not resolve the global Error type for ${m.filePath}. Check "lib" in its tsconfig.json, e.g. "lib": ["ES2023"], and that "noLib" is off`,
+        )
       }
       if (!isResolvedObjectType(probes.schemaTop)) continue
 
