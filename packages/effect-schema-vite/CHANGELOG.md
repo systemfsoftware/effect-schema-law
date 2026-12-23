@@ -1,0 +1,51 @@
+# @systemfsoftware/effect-schema-vite
+
+## 4.0.1
+
+### Patch Changes
+
+- Every diagnostic now says what is wrong, what was found, and how to fix it.
+
+  - A failing law shows the input together with the encoded and decoded values, the schema's own issue text, the side that threw, or the union variants that were never generated. Before, it showed only the input, or a random seed.
+  - Lint messages name the offending code and give a fix that compiles. The `ban-data-taggederror` fix did not compile before. Longer guidance moved to the plugin README.
+  - Configuration errors list the available project names and show a correct example.
+
+  Rule names, message IDs, law titles and rule options are unchanged. No rule or law reports more or less than before.
+
+## 4.0.0
+
+### Patch Changes
+
+- Updates the oxlint toolchain (oxlint ~1.98.0, oxlint-tsgolint 7.1.2000) paired with @effect/tsgo 0.79.0 whose bundled artifacts support them, and bumps TypeScript from 7.0.2 to 7.1.2. The packed `devDependencies` ranges move with the catalog; the public API is unchanged.
+
+  `inlineSchemaTests` now requires an options object with a mandatory `shards` integer (at least 2) and always writes generated `schema-laws.generated/shard-NN.test.ts` files. The single-file mode, `generateSchemaLaws`, and `LAW_FILE_BASENAME` are removed.
+
+## 3.2.1
+
+### Patch Changes
+
+- Accept compatible `@systemfsoftware/effect-schema-law` 6.2.3+ and Vitest 5.1.0+ peers instead of pinning the provider's current patch versions.
+
+## 3.2.0
+
+### Patch Changes
+
+- `inlineSchemaTests` accepts `shards` (an integer of at least 2) and `project` to write deterministic, hash-bucketed `schema-laws.generated/shard-NN.test.ts` files instead of rewriting one `schema-laws.test.ts`. Every discovered schema appears in exactly one shard, no empty shard is produced when fewer schemas exist than requested shards, and obsolete shards are removed.
+
+## 3.1.14
+
+### Patch Changes
+
+- Updates dependency ranges: fast-check 5.0.1, oxc-parser 0.163.0, oxlint 1.97.0 and @effect/tsgo 0.78.0. The public API is unchanged.
+
+  Updates each package README with install, quick start, API, and configuration details, and expands npm keywords for discoverability.
+
+  Schema laws now run through Effect's native `Arbitrary` property checker, and `fast-check` is no longer a dependency.
+
+  Moves to its own repository. Shared `@systemfsoftware` tooling installs from npm by caret range; the packed API is unchanged.
+
+## 3.1.13
+
+### Patch Changes
+
+- The generated schema law suite is no longer replayed from Vitest's file-system module cache, so renaming or removing a schema no longer fails the next run with a stale import.
