@@ -134,9 +134,10 @@ const SAMPLE_SEED = 0
 interface Observation {
   readonly encodeRefused: boolean
   readonly decodeRefused: boolean
+  readonly someValueNotRefused: boolean
 }
 
-const NO_REFUSAL: Observation = { encodeRefused: false, decodeRefused: false }
+const NOTHING_OBSERVED: Observation = { encodeRefused: false, decodeRefused: false, someValueNotRefused: false }
 
 const sampleValuesOf = <A, I>(schema: S.Codec<A, I>): ReadonlyArray<A> => {
   const arbitrary = Arbitrary.schema(schema)
@@ -148,10 +149,12 @@ const sampleValuesOf = <A, I>(schema: S.Codec<A, I>): ReadonlyArray<A> => {
 }
 
 const decodeObservation = <A, I>(schema: S.Codec<A, I>, observed: Observation, encoded: I): Observation =>
-  decodeStep(schema)(encoded)._tag === 'Refused' ? { ...observed, decodeRefused: true } : observed
+  decodeStep(schema)(encoded)._tag === 'Refused'
+    ? { ...observed, decodeRefused: true }
+    : { ...observed, someValueNotRefused: true }
 
 const encodeObservation = (observed: Observation, refused: boolean): Observation =>
-  refused ? { ...observed, encodeRefused: true } : observed
+  refused ? { ...observed, encodeRefused: true } : { ...observed, someValueNotRefused: true }
 
 const valueObservation = <A, I>(schema: S.Codec<A, I>, observed: Observation, value: A): Observation => {
   const encoded = encodeStep(schema)(value)
@@ -161,18 +164,21 @@ const valueObservation = <A, I>(schema: S.Codec<A, I>, observed: Observation, va
 }
 
 const valuesObservation = <A, I>(schema: S.Codec<A, I>, values: ReadonlyArray<A>): Observation =>
-  values.reduce<Observation>((observed, value) => valueObservation(schema, observed, value), NO_REFUSAL)
+  values.reduce<Observation>((observed, value) => valueObservation(schema, observed, value), NOTHING_OBSERVED)
 
 /** R8: the registration sample observes a refusal, or neither; a sample that cannot run synchronously observes neither. */
 const observeOneWay = <A, I>(schema: S.Codec<A, I>): Observation => {
   try {
     return valuesObservation(schema, sampleValuesOf(schema))
   } catch {
-    return NO_REFUSAL
+    return NOTHING_OBSERVED
   }
 }
 
 const refusalObserved = (observation: Observation): boolean => observation.encodeRefused || observation.decodeRefused
+
+const refusedEveryValue = (observation: Observation): boolean =>
+  refusalObserved(observation) && !observation.someValueNotRefused
 
 const SINGLE_ATOMS: ReadonlyArray<(ast: SchemaAST.AST) => boolean> = [
   SchemaAST.isLiteral,
@@ -281,6 +287,15 @@ const registerTypeLaws = <A, I>(
   )
 }
 
+const registerTypeLawsUnlessAllRefused = <A, I>(
+  name: string,
+  subject: LawSubject<A, I>,
+  observation: Observation,
+  runs: number | undefined,
+): void => {
+  if (!refusedEveryValue(observation)) registerTypeLaws(name, subject, refusalObserved(observation), runs)
+}
+
 const registerDecodeLaw = <A, I>(name: string, subject: LawSubject<A, I>, runs: number | undefined): void => {
   instancedProp(
     `∀i_${name}Dec_→Deterministic`,
@@ -347,7 +362,7 @@ const lawsOf = <A, I>(name: string, schema: S.Codec<A, I>, options?: RuleOfSchem
   const shortcut = allOf([isSingleInhabitant(schema.ast), !refusalObserved(observation)])
   if (shortcut) return registerSingleInhabitant(name, subject)
   const runs = budgetOf(options)
-  registerTypeLaws(name, subject, refusalObserved(observation), runs)
+  registerTypeLawsUnlessAllRefused(name, subject, observation, runs)
   registerSurvivingLaws(name, subject, observation, runs)
 }
 
@@ -461,11 +476,7 @@ if (import.meta.vitest !== void 0) {
 
   const DIGEST_TITLES = titlesOf(() => ruleOfSchemas('ContentDigest', ContentDigest))
 
-  titlesLaw('∀t_ContentDigestLaws_→RefusalTitles', DIGEST_TITLES, [
-    '∀x_ContentDigestEnc_→Forbidden|=x',
-    '∀x_ContentDigest_→Forbidden|=x',
-    '∀i_ContentDigestDec_→Deterministic',
-  ])
+  titlesLaw('∀t_ContentDigestLaws_→DecodeLawOnly', DIGEST_TITLES, ['∀i_ContentDigestDec_→Deterministic'])
 
   const Email = S.String.pipe(S.brand('Email'))
 
@@ -512,13 +523,9 @@ if (import.meta.vitest !== void 0) {
   )
 
   titlesLaw(
-    '∀t_SingleForbiddenLaws_→ForbiddenTitles',
+    '∀t_SingleForbiddenLaws_→DecodeLawOnly',
     titlesOf(() => ruleOfSchemas('SingleForbidden', SingleForbidden)),
-    [
-      '∀x_SingleForbiddenEnc_→Forbidden|=x',
-      '∀x_SingleForbidden_→Forbidden|=x',
-      '∀i_SingleForbiddenDec_→Deterministic',
-    ],
+    ['∀i_SingleForbiddenDec_→Deterministic'],
   )
 
   const RARELY_REFUSED = 'the-one-value-the-encoder-refuses'
@@ -557,9 +564,7 @@ if (import.meta.vitest !== void 0) {
 
   const EncodeOnly = S.flip(ContentDigest)
 
-  titlesLaw('∀t_EncodeOnlyLaws_→RefusalAndEncodeTitles', titlesOf(() => ruleOfSchemas('EncodeOnly', EncodeOnly)), [
-    '∀x_EncodeOnlyEnc_→Forbidden|=x',
-    '∀x_EncodeOnly_→Forbidden|=x',
+  titlesLaw('∀t_EncodeOnlyLaws_→EncodeLawOnly', titlesOf(() => ruleOfSchemas('EncodeOnly', EncodeOnly)), [
     '∀x_EncodeOnlyEnc_→Deterministic',
   ])
 
@@ -606,6 +611,19 @@ if (import.meta.vitest !== void 0) {
       decode: SchemaGetter.transform((value: string) => value),
       encode: SchemaGetter.transformEffect<string, string>(() =>
         Effect.fail(new SchemaIssue.InvalidValue({ message: 'encode is broken' }))
+      ),
+    }),
+  )
+
+  const RefusedOrBrokenEncode = S.String.pipe(
+    S.decodeTo(S.String, {
+      decode: SchemaGetter.transform((value: string) => value),
+      encode: SchemaGetter.transformEffect<string, string>((value) =>
+        Effect.fail(
+          value.length === 0
+            ? new SchemaIssue.Forbidden({ message: 'refused' })
+            : new SchemaIssue.InvalidValue({ message: 'encode is broken' }),
+        )
       ),
     }),
   )
@@ -709,6 +727,14 @@ if (import.meta.vitest !== void 0) {
       )
     )
     yield* expect(instanced ? 'instance' : 'none').toEqual('instance')
+  })
+
+  it('Should_KeepTheRoundTripLaws_When_TheEncodeBreaksOnTheValuesItDoesNotRefuse', function*({ expect }) {
+    const observation = observeOneWay(RefusedOrBrokenEncode)
+    yield* expect({ refused: refusalObserved(observation), everyValue: refusedEveryValue(observation) }).toEqual({
+      refused: true,
+      everyValue: false,
+    })
   })
 
   it('Should_RefuteTheEncodeLaw_When_TheEncodeFailsWithANonForbiddenIssue', function*({ expect }) {

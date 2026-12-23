@@ -46,7 +46,7 @@ export const Email = S.String.pipe(S.brand('Email'))
 
 - **Round-trip identity** -- `decode(encode(x))` is equivalent to `x`.
 - **Encode stability** -- re-encoding the decoded value is equivalent to the original encoded form.
-- **One-way schemas** -- a schema may forbid a direction with `SchemaGetter.forbidden`. A value the codec refuses to encode has no round trip, so the law holds for that value; a value that encodes must still round-trip; any failure that is not a `Forbidden` schema issue refutes as before.
+- **One-way schemas** -- a schema may forbid a direction with `SchemaGetter.forbidden`. A schema that refuses every value gets no round-trip law, only the law for its surviving direction. In a schema that refuses some values, the round-trip law holds for a refused value; a value that encodes must still round-trip; any failure that is not a `Forbidden` schema issue refutes as before.
 - **Determinism laws** -- when the registration sample observes an encode refusal, `∀i_<name>Dec_->Deterministic` is added: inputs drawn from `Schema.toEncoded(schema)` must decode deterministically, and a decoded value must be one the encode law accepts. When it observes a decode refusal, `∀x_<name>Enc_->Deterministic` is added: encoding `x` twice must yield equivalent outcomes and values.
 - **Never a silent pass** -- a law whose draws never evaluate an instance ends skipped with a reason, never passed. A refutation is raised before the skip decision.
 
