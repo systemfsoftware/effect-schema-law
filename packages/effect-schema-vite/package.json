@@ -77,7 +77,7 @@
     "vitest": "catalog:"
   },
   "peerDependencies": {
-    "@systemfsoftware/effect-schema-law": "^6.2.3",
+    "@systemfsoftware/effect-schema-law": "workspace:^6.2.3",
     "effect": "catalog:peers",
     "vite": ">5.0.0",
     "vitest": "^5.1.0"
