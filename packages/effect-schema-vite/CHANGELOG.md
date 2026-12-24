@@ -1,5 +1,12 @@
 # @systemfsoftware/effect-schema-vite
 
+## 4.0.2
+
+### Patch Changes
+
+- The peer range on `@systemfsoftware/effect-schema-law` is declared with the `workspace:` protocol. The published range is
+  unchanged.
+
 ## 4.0.1
 
 ### Patch Changes
