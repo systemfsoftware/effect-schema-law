@@ -1,0 +1,8 @@
+"@systemfsoftware/effect-schema-law@6.3.1":
+  dir: packages/effect-schema-law
+  intents:
+    - pnpm-versioning
+"@systemfsoftware/effect-schema-vite@4.0.2":
+  dir: packages/effect-schema-vite
+  intents:
+    - workspace-peer-range
