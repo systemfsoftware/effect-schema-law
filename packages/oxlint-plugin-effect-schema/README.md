@@ -26,15 +26,15 @@ export default defineConfig({
 })
 ```
 
-`configs.recommended` sets all ten rules to `error`.
+`configs.recommended` sets all eight rules to `error`.
 
 ## Rules
 
+These rules judge schemas that exist. None asks for one: a plain type with a `_tag`, `Data.TaggedEnum` and `Data.TaggedError` are all accepted.
+
 | Rule                                    | What it enforces                                                                                                                                                                                                                                                                                                                                                                                                       |
 | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ban-data-taggederror`                  | Use `Schema.TaggedError`, never `Data.TaggedError`.                                                                                                                                                                                                                                                                                                                                                                    |
-| `no-manual-tag-member`                  | Type aliases, interfaces, and type literals must not declare a `_tag` property signature; derive the tag from `TaggedStruct` or `TaggedError` with `Schema.Type`, or inherit it from a tag carrier.                                                                                                                                                                                                                    |
-| `no-manual-tag-property`                | A class must not declare its own `_tag`; use `TaggedClass` or `TaggedError`. Supports `allow`, `expected`, and `fix` options.                                                                                                                                                                                                                                                                                          |
+| `no-manual-tag-property`                | A class must not declare its own `_tag`; extend `Data.TaggedError` or `Data.TaggedClass`, or the `Schema` form when the value is decoded or encoded. Supports `allow`, `expected`, and `fix` options.                                                                                                                                                                                                                  |
 | `schema-checked-element-named`          | A checked schema node passed inline as a collection combinator element must be a named module-scope declaration; pass the name to the combinator.                                                                                                                                                                                                                                                                      |
 | `schema-declaration-location`           | Module-scope schema declarations belong in `*.schema.ts` (any stem, several per file) or in the owning `<stem>.workflow.ts`. Also reports a member or call chain on a base known to be the Schema vocabulary when its key or intermediate hop cannot be resolved statically.                                                                                                                                           |
 | `schema-file-exports-schemas-only`      | A `*.schema.ts` exports only its own schemas, the type vocabulary they are built from, runtime type-identity symbols (`Symbol.for('…')`), and operations whose declared parameter or return type names one of those same-file types. Exported codec consts, re-exports, unannotated operations, and functions returning `Effect`, `Stream`, or `Layer` are reported.                                                   |
@@ -45,25 +45,7 @@ export default defineConfig({
 
 ## Reading a report
 
-Every report is one line: `<what> is forbidden. Expected: <the accepted form>. Actual: <what the rule found>. Fix: <the replacement>.` In the `Fix`, `S` stands for `import { Schema as S } from 'effect'`, and names such as `MyType` stand for your own.
-
-### Replacing a hand-written `_tag`
-
-Before you follow the fix of `no-manual-tag-member`, check that the union is needed:
-
-- If no consumer tells the variants apart, keep one variant and delete the rest.
-- If every place that builds a variant already knows which one it is, call those operations by name and delete the union.
-- If the union stays and its fields can be encoded, derive each type from an `S.TaggedStruct` in a `*.schema.ts` file or in the `*.workflow.ts` that owns it.
-- If a field cannot be encoded, such as an `Effect` or a `Stream`, inherit the tag from a constant:
-
-```ts
-const PingTag = { _tag: 'Ping' } as const
-type PingTag = typeof PingTag
-
-interface Ping extends PingTag {
-  readonly run: Effect.Effect<void>
-}
-```
+Every report is one line: `<what> is forbidden. Expected: <the accepted form>. Actual: <what the rule found>. Fix: <the replacement>.` In the `Fix`, `S` stands for `import { Schema as S } from 'effect'`, `Data` comes from `effect`, and names such as `MyType` stand for your own.
 
 ### Modules a `*.schema.ts` file may import
 
