@@ -6,3 +6,7 @@
   dir: packages/effect-schema-vite
   intents:
     - workspace-peer-range
+"@systemfsoftware/oxlint-plugin-effect-schema@7.0.0":
+  dir: packages/oxlint-plugin-effect-schema
+  intents:
+    - tags-need-no-schema
