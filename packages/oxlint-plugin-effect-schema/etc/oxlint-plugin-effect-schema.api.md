@@ -12,8 +12,6 @@ const _default: {
         name: string;
     };
     rules: {
-        'ban-data-taggederror': Rule;
-        'no-manual-tag-member': Rule;
         'no-manual-tag-property': Rule;
         'schema-checked-element-named': Rule;
         'schema-declaration-location': Rule;

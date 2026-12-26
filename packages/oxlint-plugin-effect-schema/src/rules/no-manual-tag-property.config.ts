@@ -2,10 +2,11 @@ import { Effect, Schema as S } from 'effect'
 
 export const TAG_NAME = '_tag' as const
 
-export const DEFAULT_EXPECTED = 'a class whose tag comes from S.TaggedClass or S.TaggedError' as const
+export const DEFAULT_EXPECTED =
+  'a class whose tag comes from Data.TaggedError or Data.TaggedClass, or from the S form when the value is decoded or encoded' as const
 
 export const DEFAULT_FIX =
-  "in a *.schema.ts file, class MyClass extends S.TaggedClass<MyClass>()('MyClass', { ... }) {}, or for an error: class MyError extends S.TaggedError<MyError>()('MyError', { reason: S.String }) { override get message(): string { return this.reason } }" as const
+  "for an error: class MyError extends Data.TaggedError('MyError')<{ readonly reason: string }> {}, and for any other value: class MyClass extends Data.TaggedClass('MyClass')<{ readonly id: string }> {}" as const
 
 export const ANONYMOUS_NAME = '<anonymous>' as const
 
@@ -34,7 +35,7 @@ export const meta = {
   type: 'problem',
   docs: {
     description:
-      'Ban classes that declare their own _tag property. Use TaggedClass or TaggedError from effect instead.',
+      'Ban classes that declare their own _tag property. Extend TaggedClass or TaggedError from effect instead: the Data form, or the Schema form when the value is decoded or encoded.',
   },
   schema: [Options],
   messages: {

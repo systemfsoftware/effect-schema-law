@@ -1,5 +1,3 @@
-import { banDataTaggedError } from './rules/ban-data-taggederror.js'
-import { noManualTagMember } from './rules/no-manual-tag-member.js'
 import { noManualTagProperty } from './rules/no-manual-tag-property.js'
 import { schemaCheckedElementNamed } from './rules/schema-checked-element-named.js'
 import { schemaDeclarationLocation } from './rules/schema-declaration-location.js'
@@ -14,8 +12,6 @@ const PLUGIN_NAME = '@systemfsoftware/oxlint-plugin-effect-schema'
 const rule = (name: string): string => `${PLUGIN_NAME}/${name}`
 
 const recommendedRules = {
-  [rule('ban-data-taggederror')]: 'error',
-  [rule('no-manual-tag-member')]: 'error',
   [rule('no-manual-tag-property')]: 'error',
   [rule('schema-checked-element-named')]: 'error',
   [rule('schema-declaration-location')]: 'error',
@@ -31,8 +27,6 @@ export default {
     name: PLUGIN_NAME,
   },
   rules: {
-    'ban-data-taggederror': banDataTaggedError,
-    'no-manual-tag-member': noManualTagMember,
     'no-manual-tag-property': noManualTagProperty,
     'schema-checked-element-named': schemaCheckedElementNamed,
     'schema-declaration-location': schemaDeclarationLocation,
