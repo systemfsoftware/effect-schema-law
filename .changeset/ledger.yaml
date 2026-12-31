@@ -10,6 +10,11 @@
   dir: packages/effect-schema-law
   intents:
     - require-node-26
+"@systemfsoftware/effect-schema-law@8.0.0":
+  dir: packages/effect-schema-law
+  intents:
+    - fewer-values-for-large-unions
+    - laws-try-fixed-values
 "@systemfsoftware/effect-schema-recursion-budget@3.0.0":
   dir: packages/effect-schema-recursion-budget
   intents:
@@ -22,6 +27,10 @@
   dir: packages/effect-schema-vite
   intents:
     - require-node-26
+"@systemfsoftware/effect-schema-vite@6.0.0":
+  dir: packages/effect-schema-vite
+  intents:
+    - laws-try-fixed-values
 "@systemfsoftware/oxlint-plugin-effect-schema@7.0.0":
   dir: packages/oxlint-plugin-effect-schema
   intents:
