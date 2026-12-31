@@ -6,7 +6,7 @@ export interface Trial {
   readonly returnedAs: S.Codec<unknown>
 }
 
-export type OwnCode = 'none' | 'check' | 'transformation'
+export type OwnCode = 'none' | 'choice' | 'check' | 'transformation'
 
 export interface BreakablePart {
   readonly path: string
@@ -65,9 +65,97 @@ const onlyBuildsAClass = (ast: SchemaAST.AST): boolean =>
 
 const transforms = (ast: SchemaAST.AST): boolean => allOf([ast.encoding !== undefined, !onlyBuildsAClass(ast)])
 
-const checkCodeOf = (ast: SchemaAST.AST): OwnCode => ast.checks === undefined ? 'none' : 'check'
+type Accepted = 'anything' | 'string' | 'number' | 'bigint' | 'boolean' | 'symbol' | 'null' | 'undefined' | 'object'
 
-const ownCodeOf = (ast: SchemaAST.AST): OwnCode => transforms(ast) ? 'transformation' : checkCodeOf(ast)
+interface Member {
+  readonly accepts: Accepted
+  readonly literals: ReadonlyMap<PropertyKey, SchemaAST.LiteralValue>
+}
+
+const ITSELF: unique symbol = Symbol('itself')
+
+const memberAccepting = (accepts: Accepted, literals: Member['literals'] = new Map()): Member => ({ accepts, literals })
+
+const alwaysHoldsALiteral = (type: SchemaAST.AST): type is SchemaAST.Literal =>
+  allOf([SchemaAST.isLiteral(type), !SchemaAST.isOptional(type), !transforms(type)])
+
+const literalFieldsOf = (ast: SchemaAST.Objects): Member['literals'] =>
+  new Map(
+    ast.propertySignatures.flatMap(({ name, type }) =>
+      [type].filter(alwaysHoldsALiteral).map(({ literal }) => [name, literal] as const)
+    ),
+  )
+
+const literalAccepted = (literal: SchemaAST.LiteralValue): Accepted =>
+  Match.value(literal).pipe(
+    Match.when(Match.string, (): Accepted => 'string'),
+    Match.when(Match.number, (): Accepted => 'number'),
+    Match.when(Match.bigint, (): Accepted => 'bigint'),
+    Match.when(Match.boolean, (): Accepted => 'boolean'),
+    Match.exhaustive,
+  )
+
+const hasFields = (ast: SchemaAST.Objects): boolean => ast.propertySignatures.length + ast.indexSignatures.length > 0
+
+const classMember = (ast: SchemaAST.Declaration): Member => {
+  const [fields] = [ast].filter(onlyBuildsAClass).flatMap(({ typeParameters }) => typeParameters)
+  return fields === undefined ? memberAccepting('anything') : memberOf(fields)
+}
+
+const untransformedMember = (ast: SchemaAST.AST): Member =>
+  Match.value(ast).pipe(
+    Match.tag('String', 'TemplateLiteral', () => memberAccepting('string')),
+    Match.tag('Number', () => memberAccepting('number')),
+    Match.tag('BigInt', () => memberAccepting('bigint')),
+    Match.tag('Boolean', () => memberAccepting('boolean')),
+    Match.tag('Symbol', 'UniqueSymbol', () => memberAccepting('symbol')),
+    Match.tag('Null', () => memberAccepting('null')),
+    Match.tag('Undefined', 'Void', () => memberAccepting('undefined')),
+    Match.tag('Literal', ({ literal }) => memberAccepting(literalAccepted(literal), new Map([[ITSELF, literal]]))),
+    Match.tag('Arrays', () => memberAccepting('object')),
+    Match.tag('Objects', (objects) =>
+      memberAccepting(hasFields(objects) ? 'object' : 'anything', literalFieldsOf(objects))),
+    Match.tag('Declaration', classMember),
+    Match.orElse(() =>
+      memberAccepting('anything')
+    ),
+  )
+
+const memberOf = (ast: SchemaAST.AST): Member =>
+  transforms(ast) ? memberAccepting('anything') : untransformedMember(ast)
+
+const acceptOtherTypes = (left: Member, right: Member): boolean =>
+  allOf([left.accepts !== right.accepts, left.accepts !== 'anything', right.accepts !== 'anything'])
+
+const holdOtherLiterals = (left: Member, right: Member): boolean =>
+  [...left.literals].some(([name, literal]) => allOf([right.literals.has(name), right.literals.get(name) !== literal]))
+
+const neverAcceptTheSameValue = (left: Member, right: Member): boolean =>
+  anyOf([acceptOtherTypes(left, right), holdOtherLiterals(left, right)])
+
+const everyPairIsApart = ({ types }: SchemaAST.Union): boolean => {
+  const members = types.map(memberOf)
+  return members.every((left, index) => members.slice(index + 1).every((right) => neverAcceptTheSameValue(left, right)))
+}
+
+const choosesByValue = (ast: SchemaAST.AST): boolean => SchemaAST.isUnion(ast) && !everyPairIsApart(ast)
+
+const hasOwnEquivalence = (ast: SchemaAST.AST): boolean => ast.annotations?.['toEquivalence'] !== undefined
+
+export const isDeclaredByHand = (ast: SchemaAST.AST): boolean => SchemaAST.isDeclaration(ast) && !onlyBuildsAClass(ast)
+
+const isChecked = (ast: SchemaAST.AST): boolean =>
+  anyOf([
+    ast.checks !== undefined,
+    isDeclaredByHand(ast),
+    allOf([!SchemaAST.isDeclaration(ast), hasOwnEquivalence(ast)]),
+  ])
+
+const uncheckedCodeOf = (ast: SchemaAST.AST): OwnCode => choosesByValue(ast) ? 'choice' : 'none'
+
+const untransformedCodeOf = (ast: SchemaAST.AST): OwnCode => isChecked(ast) ? 'check' : uncheckedCodeOf(ast)
+
+const ownCodeOf = (ast: SchemaAST.AST): OwnCode => transforms(ast) ? 'transformation' : untransformedCodeOf(ast)
 
 export const canBreakAlone = (ast: SchemaAST.AST): boolean =>
   anyOf([ownCodeOf(ast) !== 'none', SchemaAST.isUnion(ast), SchemaAST.isDeclaration(ast)])

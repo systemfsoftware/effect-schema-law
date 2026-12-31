@@ -390,7 +390,7 @@ const pairRoundsOf = <A, I>(
   refusalTitle: boolean,
 ): ReadonlyArray<FixedRound> => [{
   part: '',
-  inputs: pairsOf(fixedValuesOf(constants)(subject.schema, wholeOf(subject.schema).ownCode))
+  inputs: pairsOf(fixedValuesOf(constants)(subject.schema, 'none'))
     .map(([value, twin]) => ({
       values: [value, twin],
       verdict: () => pairLawVerdict(subject, refusalTitle, value, twin),

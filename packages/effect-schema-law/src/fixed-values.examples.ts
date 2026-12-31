@@ -38,6 +38,23 @@ if (import.meta.vitest !== void 0) {
     ),
   })
 
+  const LargeNumberTakesTheFirstMember = S.Union([
+    S.Struct({ size: S.Int.check(S.isGreaterThan(1000)) }),
+    S.Struct({ size: S.Int, reason: S.String }),
+  ])
+
+  const OneWordTakesTheFirstMember = S.Union([
+    S.Struct({ role: S.Literal('admin') }),
+    S.Struct({ role: S.String, name: S.String }),
+  ])
+
+  const NaNIsNeverEqual = S.Number.pipe(S.overrideToEquivalence(() => (left: number, right: number) => left === right))
+
+  const TaggedWithItsOwnEquality = S.Union([
+    S.Struct({ _tag: S.tag('Measured'), value: NaNIsNeverEqual }),
+    S.Struct({ _tag: S.tag('Missing') }),
+  ])
+
   const FAILING: Readonly<
     Record<string, { readonly failures: Effect.Effect<ReadonlyArray<unknown>>; readonly shows: Record<string, string> }>
   > = {
@@ -68,6 +85,18 @@ if (import.meta.vitest !== void 0) {
     AUnionDropsAField: {
       failures: failuresOfRegisteredLaws(DropsName),
       shows: { decoded: '{"id":0}' },
+    },
+    AUnionDropsAFieldOnlyBesideALargeNumber: {
+      failures: failuresOfRegisteredLaws(LargeNumberTakesTheFirstMember),
+      shows: { decoded: '{"size":1023}' },
+    },
+    AUnionDropsAFieldOnlyBesideOneWord: {
+      failures: failuresOfRegisteredLaws(OneWordTakesTheFirstMember, { constants: ['admin'] }),
+      shows: { decoded: '{"role":"admin"}' },
+    },
+    AFieldOfATaggedMemberNeverEqualsItself: {
+      failures: failuresOfRegisteredLaws(TaggedWithItsOwnEquality),
+      shows: { part: '.value', input: '{"field":NaN}' },
     },
     AUnionInAListDropsAField: {
       failures: failuresOfRegisteredLaws(S.Array(DropsName)),

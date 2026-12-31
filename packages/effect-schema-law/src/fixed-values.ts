@@ -1,6 +1,6 @@
 import { Effect, Exit, Match, Option, Predicate, Schema as S, SchemaAST } from 'effect'
 import * as Arbitrary from 'effect/Arbitrary'
-import { canBreakAlone, type OwnCode } from './breakable-parts.js'
+import { canBreakAlone, isDeclaredByHand, type OwnCode } from './breakable-parts.js'
 import { everyValueOf } from './every-value.js'
 import { anyOf, cycled, distinct, isEmpty, longest, present, rangeOf, type Values } from './lists.js'
 import {
@@ -280,15 +280,23 @@ const acceptedBy = (ast: SchemaAST.AST): Accepts =>
 
 const fixedOf = (ast: SchemaAST.AST, making: Making): Values => {
   const accepted = candidatesOf(ast, making).filter(acceptedBy(ast))
-  return anyOf([SchemaAST.isDeclaration(ast), accepted.length < FEW_VALUES])
+  return anyOf([isDeclaredByHand(ast), accepted.length < FEW_VALUES])
     ? [...accepted, ...sampleOf(ast)]
     : accepted
 }
 
 const memberCountOf = (ast: SchemaAST.AST): number => SchemaAST.isUnion(ast) ? ast.types.length : 0
 
-const fewOf = (ast: SchemaAST.AST, values: Values): Values =>
-  canBreakAlone(ast) ? values.slice(0, Math.max(FEW_VALUES, memberCountOf(ast))) : values
+const fewOf = (ast: SchemaAST.AST, values: Values): Values => values.slice(0, Math.max(FEW_VALUES, memberCountOf(ast)))
+
+const fewOfTestedAlone = (ast: SchemaAST.AST, values: Values): Values =>
+  canBreakAlone(ast) ? fewOf(ast, values) : values
+
+const isPrimitive = (ast: SchemaAST.AST): boolean =>
+  anyOf([SchemaAST.isString(ast), SchemaAST.isNumber(ast), SchemaAST.isBigInt(ast)])
+
+const fewOfStructuresTestedAlone = (ast: SchemaAST.AST, values: Values): Values =>
+  isPrimitive(ast) ? values : fewOfTestedAlone(ast, values)
 
 const generatorOf = (
   seeds: Seeds,
@@ -310,7 +318,8 @@ export const fixedValuesOf = (constants: LawConstants) => {
   const shortLengths = LENGTHS.filter(isShort)
   const generators = {
     none: generatorOf(seedsOf([]), shortLengths, fewOf),
-    check: generatorOf(seeds, shortLengths, fewOf),
+    choice: generatorOf(seeds, shortLengths, fewOfStructuresTestedAlone),
+    check: generatorOf(seeds, shortLengths, fewOfTestedAlone),
     transformation: generatorOf(seeds, distinct([...LENGTHS, ...seeds.lengths]), (_, values) => values),
   } satisfies Record<OwnCode, ValuesOf>
   return <A>(schema: S.Schema<A>, ownCode: OwnCode): ReadonlyArray<A> =>
