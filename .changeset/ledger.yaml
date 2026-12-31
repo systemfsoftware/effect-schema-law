@@ -1,12 +1,33 @@
+"@systemfsoftware/effect-schema-discovery@3.0.0":
+  dir: packages/effect-schema-discovery
+  intents:
+    - require-node-26
 "@systemfsoftware/effect-schema-law@6.3.1":
   dir: packages/effect-schema-law
   intents:
     - pnpm-versioning
+"@systemfsoftware/effect-schema-law@7.0.0":
+  dir: packages/effect-schema-law
+  intents:
+    - require-node-26
+"@systemfsoftware/effect-schema-recursion-budget@3.0.0":
+  dir: packages/effect-schema-recursion-budget
+  intents:
+    - require-node-26
 "@systemfsoftware/effect-schema-vite@4.0.2":
   dir: packages/effect-schema-vite
   intents:
     - workspace-peer-range
+"@systemfsoftware/effect-schema-vite@5.0.0":
+  dir: packages/effect-schema-vite
+  intents:
+    - require-node-26
 "@systemfsoftware/oxlint-plugin-effect-schema@7.0.0":
   dir: packages/oxlint-plugin-effect-schema
   intents:
     - tags-need-no-schema
+"@systemfsoftware/oxlint-plugin-effect-schema@8.0.0":
+  dir: packages/oxlint-plugin-effect-schema
+  intents:
+    - oxlint-plugin-loads-without-effect
+    - require-node-26

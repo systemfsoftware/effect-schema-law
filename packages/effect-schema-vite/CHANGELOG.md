@@ -1,5 +1,18 @@
 # @systemfsoftware/effect-schema-vite
 
+## 5.0.0
+
+### Major Changes
+
+- Require Node.js 26 or later. The packages now declare `engines.node` as `>=26.0.0`, the line the workspace tests on.
+
+### Patch Changes
+
+- Updated dependencies:
+  - @systemfsoftware/effect-schema-discovery@3.0.0
+  - @systemfsoftware/effect-schema-law@7.0.0
+  - @systemfsoftware/effect-schema-recursion-budget@3.0.0
+
 ## 4.0.2
 
 ### Patch Changes
