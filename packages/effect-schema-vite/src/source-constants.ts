@@ -84,8 +84,11 @@ const writtenIn = (filePath: string, code: string): Written => {
   }
 }
 
-const importedFile = (importer: string, specifier: string): string =>
-  resolve(dirname(importer), specifier).replace(/(?:\.[jt]s)?$/, '.ts')
+const filesImportedAs = (importer: string, specifier: string): ReadonlyArray<string> => {
+  const path = resolve(dirname(importer), specifier)
+  const withoutExtension = path.replace(/\.[jt]s$/, '')
+  return withoutExtension === path ? [`${path}.ts`, resolve(path, 'index.ts')] : [`${withoutExtension}.ts`]
+}
 
 const isShortText = (constant: Constant): boolean => String(constant).length <= LONGEST_TEXT
 
@@ -111,7 +114,7 @@ export const reachableConstantsReader = (
   const importsOf = async (filePath: string): Promise<ReadonlyArray<string>> =>
     (await read(filePath)).imports
       .filter((specifier) => specifier.startsWith('.'))
-      .map((specifier) => importedFile(filePath, specifier))
+      .flatMap((specifier) => filesImportedAs(filePath, specifier))
 
   const reachFrom = async (filePath: string, reached: Set<string>): Promise<void> => {
     if (reached.has(filePath)) return

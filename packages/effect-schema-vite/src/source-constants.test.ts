@@ -32,6 +32,15 @@ it('Should_FollowImportsOnce_When_FilesImportEachOther', function*({ expect }) {
   yield* expect(new Set(constants)).toEqual(new Set([1, 2, 3]))
 })
 
+it('Should_ReadTheIndexFile_When_AFolderIsImported', function*({ expect }) {
+  const constants = yield* constantsReachedIn({
+    '/src/codec.ts': `import { a } from './limits'`,
+    '/src/limits/index.ts': `import { b } from '..'\nexport const a = 1`,
+    '/src/index.ts': `export const b = 2`,
+  })
+  yield* expect(new Set(constants)).toEqual(new Set([1, 2]))
+})
+
 it('Should_LeaveOutTypeOnlyImports_When_TheirFileHoldsConstants', function*({ expect }) {
   const constants = yield* constantsReachedIn({
     '/src/codec.ts': `import type { T } from './types.js'\nexport const a = 1`,

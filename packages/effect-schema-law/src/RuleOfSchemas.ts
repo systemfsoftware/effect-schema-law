@@ -386,11 +386,10 @@ const pairsOf = <A>(values: ReadonlyArray<A>): ReadonlyArray<readonly [A, A]> =>
 
 const pairRoundsOf = <A, I>(
   subject: LawSubject<A, I>,
-  constants: LawConstants,
   refusalTitle: boolean,
 ): ReadonlyArray<FixedRound> => [{
   part: '',
-  inputs: pairsOf(fixedValuesOf(constants)(subject.schema, 'none'))
+  inputs: pairsOf(fixedValuesOf([])(subject.schema, 'none'))
     .map(([value, twin]) => ({
       values: [value, twin],
       verdict: () => pairLawVerdict(subject, refusalTitle, value, twin),
@@ -450,7 +449,7 @@ const registerTypeLaws = <A, I>(
     {
       of: [subject.schema, subject.schema],
       subject,
-      rounds: () => pairRoundsOf(subject, constants, refusalTitle),
+      rounds: () => pairRoundsOf(subject, refusalTitle),
       extraRuns,
     },
     (lawSubject, [value, twin]) => pairLawVerdict(lawSubject, refusalTitle, value, twin),

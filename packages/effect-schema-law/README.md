@@ -62,8 +62,8 @@ The round-trip laws make no random draws unless you ask for them, so the same co
 
 Each part is tried with:
 
-- **The range of its types** — for numbers, both signs around every power of two and ten, fractions, `-0`, `NaN` and the infinities. For strings, every ASCII character, whitespace and one character from each Unicode category, in several positions, and lengths up to 1,025. For lists, lengths up to 1,025, with items all different and all equal.
-- **The limits it declares**, such as `isBetween`, `isMaxLength` and the values beside them.
+- **The range of its types** — for numbers, both signs around every power of two and ten, fractions, `-0`, `NaN` and the infinities. For strings, every ASCII character, whitespace and one character from each Unicode category, in several positions, and lengths up to 1,025. For lists, items all different and all equal, in lengths up to 1,025 where a transformation reads the list and up to 9 elsewhere.
+- **The limits it declares**, such as `isBetween`, `isMaxLength` and the values beside them, whatever their size.
 - **The constants of its code**, passed as `constants`. A codec usually breaks beside a number or a string it mentions. `@systemfsoftware/effect-schema-vite` reads them from the source for you.
 - **Every value**, when there are at most 4,096. A struct of twelve flags has all its combinations tried.
 
