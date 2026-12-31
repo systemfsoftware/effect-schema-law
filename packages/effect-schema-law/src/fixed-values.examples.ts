@@ -1,5 +1,5 @@
 import { it } from '@systemfsoftware/vitest'
-import { Effect, Option, Schema as S, SchemaGetter } from 'effect'
+import { Effect, Option, Schema as S, SchemaGetter, SchemaParser, SchemaTransformation } from 'effect'
 import { codecVia, failuresOfRegisteredLaws } from './registered-laws.fixture.js'
 
 if (import.meta.vitest !== void 0) {
@@ -53,6 +53,27 @@ if (import.meta.vitest !== void 0) {
     S.Struct({ id: S.String, name: S.String }),
   ])
 
+  const Named = S.Struct({ name: S.String })
+
+  const StripsAPrefixOnEveryCheck = Named.pipe(
+    S.decodeTo(
+      S.declareConstructor<typeof Named.Type>()(
+        [Named],
+        ([named]) => (input, _ast, options) =>
+          Effect.map(
+            SchemaParser.decodeUnknownEffect(named)(input, options),
+            ({ name }) => ({ name: name.replace(/^usr_/, '') }),
+          ),
+        {
+          expected: 'a named value',
+          toEquivalence: ([named]) => named,
+          toCodecArbitrary: () => S.link<typeof Named.Type>()(Named, SchemaTransformation.passthrough()),
+        },
+      ),
+      SchemaTransformation.passthrough(),
+    ),
+  )
+
   const NaNIsNeverEqual = S.Number.pipe(S.overrideToEquivalence(() => (left: number, right: number) => left === right))
 
   const TaggedWithItsOwnEquality = S.Union([
@@ -102,6 +123,10 @@ if (import.meta.vitest !== void 0) {
     AUnionDropsAFieldOnlyBesideAPrefixedId: {
       failures: failuresOfRegisteredLaws(PrefixedIdTakesTheFirstMember, { constants: ['usr_'] }),
       shows: { decoded: '{"id":"usr_a"}' },
+    },
+    ADeclarationStripsAPrefixOnEveryCheck: {
+      failures: failuresOfRegisteredLaws(StripsAPrefixOnEveryCheck, { constants: ['usr_'] }),
+      shows: { input: '{"name":"usr_"}', decoded: '{"name":""}' },
     },
     AFieldOfATaggedMemberNeverEqualsItself: {
       failures: failuresOfRegisteredLaws(TaggedWithItsOwnEquality),
