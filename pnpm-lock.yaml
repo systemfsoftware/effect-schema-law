@@ -570,9 +570,6 @@ importers:
       '@vitest/coverage-v8':
         specifier: 'catalog:'
         version: 5.1.2(vitest@5.1.2)
-      effect:
-        specifier: 'catalog:'
-        version: 4.2.1
       oxlint:
         specifier: catalog:oxlint
         version: 1.98.0(oxlint-tsgolint@7.1.2000)
