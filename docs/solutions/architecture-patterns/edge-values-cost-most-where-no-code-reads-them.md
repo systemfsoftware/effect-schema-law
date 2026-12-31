@@ -29,5 +29,11 @@ equality and a hand-written declaration do. So does a union whose members can ac
 decides which member is used; treating it like a plain struct hides a member chosen only by a large number. Members that
 differ in type or tag cannot be confused and need only a few values. When unsure, keep the full set.
 
+A union without tags needs its own, smaller set. Its cost is members times values times members, because every value of
+every member is tried against all of them, so a union of twenty untagged members took longer than a test may run while
+the small unions measured first looked cheap. What picks a member is a constant, a limit or a kind of character, so one
+of each is enough, plus text after each constant for a prefix. Measure the largest schema a user has, not only typical
+ones.
+
 Before cutting values, write broken schemas aimed at exactly what the cut removes, and run them before and after. A
 fault list written earlier passes either way, since nothing in it depends on the values being removed.
