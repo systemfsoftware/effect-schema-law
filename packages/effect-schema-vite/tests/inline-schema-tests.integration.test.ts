@@ -65,7 +65,7 @@ const lawsIn = (code: string): ReadonlyMap<string, string> => {
     ]),
   )
   return new Map(
-    [...code.matchAll(/ruleOfSchemas\('([^']+)', (\w+)\)/g)].map(([, title, local]) => [
+    [...code.matchAll(/ruleOfSchemas\('([^']+)', (\w+),/g)].map(([, title, local]) => [
       title ?? '',
       moduleOfLocal.get(local ?? '') ?? '',
     ]),
