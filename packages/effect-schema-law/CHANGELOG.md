@@ -1,5 +1,27 @@
 # @systemfsoftware/effect-schema-law
 
+## 8.0.0
+
+### Major Changes
+
+- The round-trip laws try a fixed set of edge values on every part of a schema instead of random draws, so a suite that passes today can fail.
+
+  - Each run tries the same values: the full range of each type, the limits a schema declares, the constants in the codec's code, and every value when there are at most 4,096.
+  - A union that returns a value as another member fails. `S.Union([{ id }, { id, name }])` used to pass while it dropped `name`.
+  - A failure names the part of the schema that broke.
+  - `runs` now adds random draws to the round-trip laws. Before, it set their number.
+  - `ruleOfSchemas` takes a `constants` option. The Vite plugin fills it from the schema's source.
+  - The plugin's peer range on `@systemfsoftware/effect-schema-law` follows the current major. It still asked for version 6.
+
+### Patch Changes
+
+- A union whose members carry no tag no longer takes the round-trip laws past a test's time limit.
+
+  - Such a union gets each character and constant once, instead of six positions for each. A union of twenty untagged members took more than 15 seconds.
+  - A member that no other member can be confused with gets only a few values.
+  - A declaration written by hand over a plain struct is now told apart from a class. It used to get only eight values.
+  - A declaration that only checks the result of another codec again is tested through that codec, not with the full set twice.
+
 ## 7.0.0
 
 ### Major Changes
