@@ -1,5 +1,15 @@
 # @systemfsoftware/oxlint-plugin-effect-schema
 
+## 8.0.0
+
+### Major Changes
+
+- Require Node.js 26 or later. The packages now declare `engines.node` as `>=26.0.0`, the line the workspace tests on.
+
+### Patch Changes
+
+- The plugin no longer depends on Effect at runtime: its `effect` peer dependency is gone, `no-manual-tag-property` declares a plain JSON Schema literal, and the built plugin loads without `effect` in its dependency graph. Rule findings are unchanged. Schema validation is stricter: `null` is no longer accepted for an optional `no-manual-tag-property` option.
+
 ## 7.0.0
 
 ### Major Changes
