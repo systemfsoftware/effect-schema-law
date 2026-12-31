@@ -12,7 +12,7 @@ import {
   NUMBERS,
   type Seeds,
   seedsOf,
-  STRINGS,
+  seedsOfAChoice,
   textOfLength,
 } from './primitive-values.js'
 import { type Accepts, acceptsOf, checkedBy, lengthLimitsOf, orderedLimitsOf } from './schema-limits.js'
@@ -259,10 +259,8 @@ const candidatesOf = (ast: SchemaAST.AST, making: Making): Values =>
         ...BIGINTS,
         ...making.seeds.bigints,
       ])),
-    Match.tag('String', (): Values =>
-      distinct([...lengthLimitsOf(ast).map(textOfLength), ...STRINGS, ...making.seeds.strings])),
-    Match.tag('Union', ({ types }) =>
-      interleaved(types.map(making.valuesOf))),
+    Match.tag('String', (): Values => distinct([...lengthLimitsOf(ast).map(textOfLength), ...making.seeds.strings])),
+    Match.tag('Union', ({ types }) => interleaved(types.map(making.valuesOf))),
     Match.tag('Objects', (objects) => structsOf(objects, making)),
     Match.tag('Arrays', (arrays) => arraysOf(arrays, making)),
     Match.tag('Declaration', (declaration) => declaredOf(declaration, making)),
@@ -318,7 +316,7 @@ export const fixedValuesOf = (constants: LawConstants) => {
   const shortLengths = LENGTHS.filter(isShort)
   const generators = {
     none: generatorOf(seedsOf([]), shortLengths, fewOf),
-    choice: generatorOf(seeds, shortLengths, fewOfStructuresTestedAlone),
+    choice: generatorOf(seedsOfAChoice(constants), shortLengths, fewOfStructuresTestedAlone),
     check: generatorOf(seeds, shortLengths, fewOfTestedAlone),
     transformation: generatorOf(seeds, distinct([...LENGTHS, ...seeds.lengths]), (_, values) => values),
   } satisfies Record<OwnCode, ValuesOf>

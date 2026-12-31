@@ -12,8 +12,9 @@ import {
 } from 'effect'
 import * as Arbitrary from 'effect/Arbitrary'
 import { TestRunner } from 'vitest'
-import { type BreakablePart, partsInnermostFirst, wholeOf, wrapsItsParameter } from './breakable-parts.js'
+import { type BreakablePart, partsInnermostFirst, wholeOf } from './breakable-parts.js'
 import { type CodecNonValue, type CodecStep, decodeStep, encodeStep } from './codec-step.js'
+import { wrapsItsParameter } from './encodings.js'
 import { fixedValuesOf } from './fixed-values.js'
 import { LawDrawFailed, LawErred, LawRefuted } from './law-failure.schema.js'
 import { allOf, anyOf, present } from './lists.js'
@@ -346,10 +347,10 @@ const trialSubjectOf = (schema: S.Codec<unknown>, returnedAs: S.Codec<unknown>):
 }
 
 const roundSubjectsOf = (
-  { schema, trials, inputsFrom, ownCode }: BreakablePart,
+  { schema, trials, inputsFrom }: BreakablePart,
   valuesOf: FixedValuesOf,
 ): ReadonlyArray<RoundSubject> =>
-  trials.map(({ source, returnedAs }) => ({
+  trials.map(({ source, returnedAs, ownCode }) => ({
     subject: trialSubjectOf(schema, returnedAs),
     values: inputsFrom(valuesOf(source, ownCode)).filter(S.is(schema)),
   }))

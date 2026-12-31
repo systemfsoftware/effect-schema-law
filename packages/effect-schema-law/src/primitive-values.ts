@@ -74,6 +74,8 @@ export const STRINGS: ReadonlyArray<string> = distinct([
   ...LENGTHS.map(textOfLength),
 ])
 
+const SINGLE_CHARACTERS: ReadonlyArray<string> = distinct(['', ...CHARACTERS, ...LENGTHS.map(textOfLength)])
+
 const isLength = (value: number): boolean => allOf([Number.isInteger(value), value >= 0, value <= LONGEST])
 
 export const lengthsBeside = (values: ReadonlyArray<number>): ReadonlyArray<number> =>
@@ -88,7 +90,12 @@ export interface Seeds {
   readonly lengths: ReadonlyArray<number>
 }
 
-export const seedsOf = (constants: LawConstants): Seeds => {
+const asWrittenOrBegun = (text: string): ReadonlyArray<string> => [text, `${text}a`]
+
+const seedsWith = (base: ReadonlyArray<string>, around: (text: string) => ReadonlyArray<string>) =>
+(
+  constants: LawConstants,
+): Seeds => {
   const numbers = constants.filter(Predicate.isNumber)
   const bigints = constants.filter(Predicate.isBigInt)
   const strings = constants.filter(Predicate.isString)
@@ -98,7 +105,11 @@ export const seedsOf = (constants: LawConstants): Seeds => {
   return {
     numbers: written.flatMap((value) => [...besideNumber(value), -value, value + 0.5]),
     bigints: integers.flatMap((value) => [...besideBigInt(value), -value]),
-    strings: [...strings.flatMap(placed), ...numbers.map(String), ...lengths.map(textOfLength)],
+    strings: distinct([...base, ...strings.flatMap(around), ...numbers.map(String), ...lengths.map(textOfLength)]),
     lengths,
   }
 }
+
+export const seedsOf = seedsWith(STRINGS, placed)
+
+export const seedsOfAChoice = seedsWith(SINGLE_CHARACTERS, asWrittenOrBegun)

@@ -1,5 +1,5 @@
 import { it } from '@systemfsoftware/vitest'
-import { Effect, Option, Schema as S, SchemaGetter } from 'effect'
+import { Effect, Option, Schema as S, SchemaGetter, SchemaParser, SchemaTransformation } from 'effect'
 import { codecVia, failuresOfRegisteredLaws } from './registered-laws.fixture.js'
 
 if (import.meta.vitest !== void 0) {
@@ -48,6 +48,32 @@ if (import.meta.vitest !== void 0) {
     S.Struct({ role: S.String, name: S.String }),
   ])
 
+  const PrefixedIdTakesTheFirstMember = S.Union([
+    S.Struct({ id: S.String.check(S.isStartingWith('usr_'), S.isMinLength(5)) }),
+    S.Struct({ id: S.String, name: S.String }),
+  ])
+
+  const Named = S.Struct({ name: S.String })
+
+  const StripsAPrefixOnEveryCheck = Named.pipe(
+    S.decodeTo(
+      S.declareConstructor<typeof Named.Type>()(
+        [Named],
+        ([named]) => (input, _ast, options) =>
+          Effect.map(
+            SchemaParser.decodeUnknownEffect(named)(input, options),
+            ({ name }) => ({ name: name.replace(/^usr_/, '') }),
+          ),
+        {
+          expected: 'a named value',
+          toEquivalence: ([named]) => named,
+          toCodecArbitrary: () => S.link<typeof Named.Type>()(Named, SchemaTransformation.passthrough()),
+        },
+      ),
+      SchemaTransformation.passthrough(),
+    ),
+  )
+
   const NaNIsNeverEqual = S.Number.pipe(S.overrideToEquivalence(() => (left: number, right: number) => left === right))
 
   const TaggedWithItsOwnEquality = S.Union([
@@ -93,6 +119,14 @@ if (import.meta.vitest !== void 0) {
     AUnionDropsAFieldOnlyBesideOneWord: {
       failures: failuresOfRegisteredLaws(OneWordTakesTheFirstMember, { constants: ['admin'] }),
       shows: { decoded: '{"role":"admin"}' },
+    },
+    AUnionDropsAFieldOnlyBesideAPrefixedId: {
+      failures: failuresOfRegisteredLaws(PrefixedIdTakesTheFirstMember, { constants: ['usr_'] }),
+      shows: { decoded: '{"id":"usr_a"}' },
+    },
+    ADeclarationStripsAPrefixOnEveryCheck: {
+      failures: failuresOfRegisteredLaws(StripsAPrefixOnEveryCheck, { constants: ['usr_'] }),
+      shows: { input: '{"name":"usr_"}', decoded: '{"name":""}' },
     },
     AFieldOfATaggedMemberNeverEqualsItself: {
       failures: failuresOfRegisteredLaws(TaggedWithItsOwnEquality),
@@ -164,22 +198,27 @@ if (import.meta.vitest !== void 0) {
     yield* expect([Math.min(...tried), Math.max(...tried)]).toEqual([1, 65_535])
   })
 
-  const portsEncodedBeside = (fields: S.Struct.Fields) => {
+  const portsEncodedIn = (schemaWith: (port: S.Codec<number, string>) => S.Codec<unknown, unknown>) => {
     const encoded: Array<number> = []
     const CountsEachPort = codecVia(S.String, Port, (port) => {
       encoded.push(port)
       return String(port)
     }, Number)
-    return failuresOfRegisteredLaws(S.Struct({ port: CountsEachPort, ...fields })).pipe(
-      Effect.map(() => encoded.length),
-    )
+    return failuresOfRegisteredLaws(schemaWith(CountsEachPort)).pipe(Effect.map(() => encoded.length))
   }
 
-  const encodedAlone = portsEncodedBeside({})
-  const encodedBesideText = portsEncodedBeside({ text: S.String })
+  const encodedAlone = portsEncodedIn((port) => S.Struct({ port }))
+  const encodedBesideText = portsEncodedIn((port) => S.Struct({ port, text: S.String }))
+  const encodedInAChoice = portsEncodedIn((port) =>
+    S.Union([S.Struct({ port, text: S.String }), S.Struct({ port, text: S.String })])
+  )
 
   it('Should_AddLittleWork_When_AStructGainsAPlainField', function*({ expect }) {
     yield* expect(yield* encodedBesideText).toBeLessThan(2 * (yield* encodedAlone))
+  })
+
+  it('Should_AddLittleWork_When_TextStandsInMembersWithoutATag', function*({ expect }) {
+    yield* expect(yield* encodedInAChoice).toBeLessThan(8 * (yield* encodedAlone))
   })
 
   for (const [name, failures] of Object.entries(CORRECT)) {
