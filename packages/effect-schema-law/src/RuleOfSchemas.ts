@@ -12,10 +12,17 @@ import {
 } from 'effect'
 import * as Arbitrary from 'effect/Arbitrary'
 import { TestRunner } from 'vitest'
+import { type BreakablePart, partsInnermostFirst, wholeOf, wrapsItsParameter } from './breakable-parts.js'
 import { type CodecNonValue, type CodecStep, decodeStep, encodeStep } from './codec-step.js'
+import { fixedValuesOf } from './fixed-values.js'
 import { LawDrawFailed, LawErred, LawRefuted } from './law-failure.schema.js'
+import { allOf, anyOf, present } from './lists.js'
+import type { LawConstants } from './primitive-values.js'
 import {
   broken,
+  type FixedInput,
+  fixedProp,
+  type FixedRound,
   instancedProp,
   LAW_MAX_SIZE,
   type LawBreach,
@@ -36,7 +43,10 @@ type RoundTrip<A> =
 
 type HeldTrip<A> = Exclude<RoundTrip<A>, LawBroken>
 
-type Observed = LawBreach['observed']
+type Seen = ReadonlyArray<readonly [label: string, text: () => string]>
+
+const brokenBy = (kind: LawBreach['kind'], seen: Seen): LawBroken =>
+  broken(kind, seen.map(([label, text]) => [label, text()]))
 
 interface LawSubject<A, I> {
   readonly schema: S.Codec<A, I>
@@ -55,17 +65,13 @@ const noRoundTrip = <A>(): RoundTrip<A> => ({ holds: true, instance: false })
 const nonValueRoundTrip = <A>(
   step: CodecNonValue,
   kind: 'EncodeIssue' | 'DecodeIssue',
-  observed: Observed,
-): RoundTrip<A> => step._tag === 'Refused' ? noRoundTrip() : broken(kind, [...observed, ['issue', step.issue]])
+  seen: Seen,
+): RoundTrip<A> => step._tag === 'Refused' ? noRoundTrip() : brokenBy(kind, [...seen, ['issue', () => step.issue]])
 
 const showFailure = (step: CodecNonValue): string =>
   step._tag === 'Refused' ? 'refused (every issue is Forbidden)' : `failed: ${step.issue}`
 
 const showStep = (step: CodecStep<unknown>): string => step._tag === 'Value' ? show(step.value) : showFailure(step)
-
-const allOf = (conditions: ReadonlyArray<boolean>): boolean => conditions.every((condition) => condition)
-
-const anyOf = (conditions: ReadonlyArray<boolean>): boolean => conditions.some((condition) => condition)
 
 const sameEncoded = <A, I>(subject: LawSubject<A, I>, reencoded: CodecStep<I>, encoded: I): boolean =>
   reencoded._tag === 'Value' ? subject.encodedEq(reencoded.value, encoded) : false
@@ -74,12 +80,12 @@ const reencodedRoundTrip = <A, I>(
   subject: LawSubject<A, I>,
   encoded: I,
   back: A,
-  observed: Observed,
+  seen: Seen,
 ): RoundTrip<A> => {
   const reencoded = encodeStep(subject.schema)(back)
   return sameEncoded(subject, reencoded, encoded)
     ? { holds: true, instance: true, back }
-    : broken('ReencodeChanged', [...observed, ['re-encoded', showStep(reencoded)]])
+    : brokenBy('ReencodeChanged', [...seen, ['re-encoded', () => showStep(reencoded)]])
 }
 
 const completedRoundTrip = <A, I>(
@@ -87,32 +93,32 @@ const completedRoundTrip = <A, I>(
   value: A,
   encoded: I,
   back: A,
-  observed: Observed,
+  seen: Seen,
 ): RoundTrip<A> => {
-  const decoded: Observed = [...observed, ['decoded', show(back)]]
+  const decoded: Seen = [...seen, ['decoded', () => show(back)]]
   return subject.typeEq(back, value)
     ? reencodedRoundTrip(subject, encoded, back, decoded)
-    : broken('RoundTripChanged', decoded)
+    : brokenBy('RoundTripChanged', decoded)
 }
 
 const decodedRoundTrip = <A, I>(
   subject: LawSubject<A, I>,
   value: A,
   encoded: I,
-  observed: Observed,
+  seen: Seen,
 ): RoundTrip<A> => {
   const decoded = decodeStep(subject.schema)(encoded)
   return decoded._tag === 'Value'
-    ? completedRoundTrip(subject, value, encoded, decoded.value, observed)
-    : nonValueRoundTrip(decoded, 'DecodeIssue', observed)
+    ? completedRoundTrip(subject, value, encoded, decoded.value, seen)
+    : nonValueRoundTrip(decoded, 'DecodeIssue', seen)
 }
 
 /** R5: encode `value` and decode what it produced; a refusal means the value has no round trip to state. */
 const roundTripOf = <A, I>(subject: LawSubject<A, I>, value: A): RoundTrip<A> => {
-  const input: Observed = [['input', show(value)]]
+  const input: Seen = [['input', () => show(value)]]
   const encoded = encodeStep(subject.schema)(value)
   return encoded._tag === 'Value'
-    ? decodedRoundTrip(subject, value, encoded.value, [...input, ['encoded', show(encoded.value)]])
+    ? decodedRoundTrip(subject, value, encoded.value, [...input, ['encoded', () => show(encoded.value)]])
     : nonValueRoundTrip(encoded, 'EncodeIssue', input)
 }
 
@@ -316,25 +322,80 @@ const singleObject = (ast: SchemaAST.Objects, path: Set<SchemaAST.AST>): boolean
 const everyParameterSingle = (ast: SchemaAST.Declaration, path: Set<SchemaAST.AST>): boolean =>
   ast.typeParameters.every((parameter) => singleValueWithin(parameter, path))
 
-const encodingLinkOf = (ast: SchemaAST.Declaration): SchemaAST.Link | undefined => ast.encoding?.[0]
-
-const encodesTo = (ast: SchemaAST.Declaration, parameter: SchemaAST.AST): boolean =>
-  encodingLinkOf(ast)?.to === parameter
-
-const wrapsItsParameter = (ast: SchemaAST.Declaration): boolean => {
-  const [parameter] = ast.typeParameters
-  return parameter !== undefined && encodesTo(ast, parameter)
-}
-
 const singleDeclaration = (ast: SchemaAST.Declaration, path: Set<SchemaAST.AST>): boolean =>
   wrapsItsParameter(ast) && everyParameterSingle(ast, path)
 
 const isSingleInhabitant = (ast: SchemaAST.AST): boolean => singleValueWithin(ast, new Set<SchemaAST.AST>())
 
-/** A codec law pair's property budget; `runs` overrides the configured default for both laws. */
 export interface RuleOfSchemasOptions {
   readonly runs?: number | undefined
+  readonly constants?: ReadonlyArray<number | bigint | string> | undefined
 }
+
+type FixedValuesOf = ReturnType<typeof fixedValuesOf>
+
+interface RoundSubject {
+  readonly subject: LawSubject<unknown, unknown>
+  readonly values: ReadonlyArray<unknown>
+}
+
+const trialSubjectOf = (schema: S.Codec<unknown>, returnedAs: S.Codec<unknown>): LawSubject<unknown, unknown> => {
+  const returnsAs = S.is(returnedAs)
+  const equal = S.toEquivalence(returnedAs)
+  return { ...subjectOf(schema), typeEq: (back, value) => returnsAs(back) && equal(back, value) }
+}
+
+const roundSubjectsOf = (
+  { schema, trials, inputsFrom, ownCode }: BreakablePart,
+  valuesOf: FixedValuesOf,
+): ReadonlyArray<RoundSubject> =>
+  trials.map(({ source, returnedAs }) => ({
+    subject: trialSubjectOf(schema, returnedAs),
+    values: inputsFrom(valuesOf(source, ownCode)).filter(S.is(schema)),
+  }))
+
+const encodeInputsOf = (
+  { subject, values }: RoundSubject,
+  refusalTitle: boolean,
+): ReadonlyArray<FixedInput> =>
+  values.map((value) => ({ values: [value], verdict: () => encodeLawVerdict(subject, refusalTitle, value) }))
+
+function* roundsOfPart(
+  part: BreakablePart,
+  valuesOf: FixedValuesOf,
+  refusalTitle: boolean,
+): Generator<FixedRound> {
+  for (const roundSubject of roundSubjectsOf(part, valuesOf)) {
+    yield { part: part.path, inputs: encodeInputsOf(roundSubject, refusalTitle) }
+  }
+}
+
+function* encodeRoundsOf(
+  schema: S.Codec<unknown>,
+  constants: LawConstants,
+  refusalTitle: boolean,
+): Generator<FixedRound> {
+  const valuesOf = fixedValuesOf(constants)
+  for (const part of [...partsInnermostFirst(schema), wholeOf(schema)]) {
+    yield* roundsOfPart(part, valuesOf, refusalTitle)
+  }
+}
+
+const pairsOf = <A>(values: ReadonlyArray<A>): ReadonlyArray<readonly [A, A]> =>
+  values.filter((_, index) => index % 2 === 0).map((value, index) => [value, values[2 * index + 1] ?? value])
+
+const pairRoundsOf = <A, I>(
+  subject: LawSubject<A, I>,
+  constants: LawConstants,
+  refusalTitle: boolean,
+): ReadonlyArray<FixedRound> => [{
+  part: '',
+  inputs: pairsOf(fixedValuesOf(constants)(subject.schema, wholeOf(subject.schema).ownCode))
+    .map(([value, twin]) => ({
+      values: [value, twin],
+      verdict: () => pairLawVerdict(subject, refusalTitle, value, twin),
+    })),
+}]
 
 const SINGLE_INHABITANT_REASON = 'single-inhabitant schema: a constant codec is correct'
 
@@ -350,8 +411,11 @@ const NO_DECODE_REASON =
 const NO_ENCODE_REASON =
   'no generated value encoded, so the encoder was not tested. If encode is forbidden, this is expected. Otherwise add a check on the Type side that accepts only values encode can handle'
 
-const budgetOf = (options: RuleOfSchemasOptions | undefined): number | undefined =>
-  options === undefined ? undefined : options.runs
+const budgetOf = (options: RuleOfSchemasOptions | undefined): number | undefined => options?.runs
+
+const constantsOf = (options: RuleOfSchemasOptions | undefined): LawConstants => present(options?.constants).flat()
+
+const extraRunsOf = (options: RuleOfSchemasOptions | undefined): number => budgetOf(options) ?? 0
 
 const encodeTitleOf = (name: string, refusalTitle: boolean): string =>
   refusalTitle ? `∀x_${name}Enc_→Forbidden|=x` : `∀x_${name}Enc_=x`
@@ -366,17 +430,29 @@ const registerTypeLaws = <A, I>(
   name: string,
   subject: LawSubject<A, I>,
   refusalTitle: boolean,
-  runs: number | undefined,
+  options: RuleOfSchemasOptions | undefined,
 ): void => {
-  instancedProp(
+  const constants = constantsOf(options)
+  const extraRuns = extraRunsOf(options)
+  fixedProp(
     encodeTitleOf(name, refusalTitle),
-    { of: [subject.schema], subject, runs },
+    {
+      of: [subject.schema],
+      subject,
+      rounds: () => encodeRoundsOf(subject.schema, constants, refusalTitle),
+      extraRuns,
+    },
     (lawSubject, [value]) => encodeLawVerdict(lawSubject, refusalTitle, value),
     NO_ROUND_TRIP_REASON,
   )
-  instancedProp(
+  fixedProp(
     pairTitleOf(name, refusalTitle),
-    { of: [subject.schema, subject.schema], subject, runs },
+    {
+      of: [subject.schema, subject.schema],
+      subject,
+      rounds: () => pairRoundsOf(subject, constants, refusalTitle),
+      extraRuns,
+    },
     (lawSubject, [value, twin]) => pairLawVerdict(lawSubject, refusalTitle, value, twin),
     NO_ROUND_TRIP_REASON,
   )
@@ -386,11 +462,11 @@ const registerRoundTrip = <A, I>(
   name: string,
   subject: LawSubject<A, I>,
   observation: Observation,
-  runs: number | undefined,
+  options: RuleOfSchemasOptions | undefined,
 ): void =>
   isFullyOneWay(observation)
     ? notRunProp(notRunTitleOf(name, observation.sampled), FULLY_ONE_WAY_REASON)
-    : registerTypeLaws(name, subject, refusalObserved(observation), runs)
+    : registerTypeLaws(name, subject, refusalObserved(observation), options)
 
 const registerDecodeLaw = <A, I>(name: string, subject: LawSubject<A, I>, runs: number | undefined): void => {
   instancedProp(
@@ -439,9 +515,9 @@ const registerSurvivingLaws = <A, I>(
 }
 
 const registerSingleInhabitant = <A, I>(name: string, subject: LawSubject<A, I>): void => {
-  instancedProp(
+  fixedProp(
     `∀x_${name}_=x (${SINGLE_INHABITANT_REASON})`,
-    { of: [subject.schema], subject },
+    { of: [subject.schema], subject, rounds: () => encodeRoundsOf(subject.schema, [], false), extraRuns: 0 },
     (lawSubject, [value]) => encodeLawVerdict(lawSubject, false, value),
     NO_ROUND_TRIP_REASON,
   )
@@ -452,9 +528,8 @@ const lawsOf = <A, I>(name: string, schema: S.Codec<A, I>, options?: RuleOfSchem
   const observation = observeOneWay(schema)
   const shortcut = allOf([isSingleInhabitant(schema.ast), !refusalObserved(observation)])
   if (shortcut) return registerSingleInhabitant(name, subject)
-  const runs = budgetOf(options)
-  registerRoundTrip(name, subject, observation, runs)
-  registerSurvivingLaws(name, subject, observation, runs)
+  registerRoundTrip(name, subject, observation, options)
+  registerSurvivingLaws(name, subject, observation, budgetOf(options))
 }
 
 export function ruleOfSchemas(name: string): <A, I>(schema: S.Codec<A, I>, options?: RuleOfSchemasOptions) => void

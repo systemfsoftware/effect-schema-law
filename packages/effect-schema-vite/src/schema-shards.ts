@@ -37,8 +37,10 @@ export const budgetOf = (
   name: string,
 ): number | undefined => runs?.[name]
 
-export const optionsTextOf = (budget: number | undefined): string =>
-  budget === undefined ? '' : `, { runs: ${String(budget)} }`
+export const optionsTextOf = (constantsName: string, budget: number | undefined): string =>
+  budget === undefined
+    ? `, { constants: ${constantsName} }`
+    : `, { constants: ${constantsName}, runs: ${String(budget)} }`
 
 const posixRelative = (baseDir: string, filePath: string): string => relative(baseDir, filePath).split(sep).join('/')
 
@@ -85,8 +87,10 @@ export const renderShardSuite = (
   srcDir: string,
   schemas: readonly FoundSchema[],
   nameCount: ReadonlyMap<string, number>,
+  constantsTextOf: (filePath: string) => string,
   runs?: Readonly<Record<string, number>>,
 ): LawSuiteSource => {
+  const filePaths = [...new Set(schemas.map((schema) => schema.filePath))]
   const importBaseDir = dirname(shardPath)
   const labelBaseDir = srcDir
   return LawSuiteSource.make([
@@ -95,11 +99,12 @@ export const renderShardSuite = (
       .map((s, i) => `import { ${s.name} as schema_${i} } from ${quote(formatSpecifier(importBaseDir, s.filePath))}`)
       .join('\n'),
     '',
+    ...filePaths.map((filePath, index) => `const constants_${index} = ${constantsTextOf(filePath)}`),
     schemas
       .map((s, i) => {
         const count = nameCount.get(s.name) ?? 0
         const label = schemaLabelOf(s, count, formatSpecifier(labelBaseDir, s.filePath))
-        const options = optionsTextOf(budgetOf(runs, s.name))
+        const options = optionsTextOf(`constants_${filePaths.indexOf(s.filePath)}`, budgetOf(runs, s.name))
         return `ruleOfSchemas(${quote(label)}, schema_${i}${options})\nrecursionLaws(${quote(label)}, schema_${i})`
       })
       .join('\n'),

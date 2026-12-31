@@ -1,0 +1,143 @@
+import { it } from '@systemfsoftware/vitest'
+import { Effect, Option, Schema as S, SchemaGetter } from 'effect'
+import { codecVia, failuresOfRegisteredLaws } from './registered-laws.fixture.js'
+
+if (import.meta.vitest !== void 0) {
+  const Port = S.Int.check(S.isBetween({ minimum: 1, maximum: 65_535 }))
+
+  const Truncated = codecVia(S.String, S.Int, (value) => String(value | 0), Number)
+
+  const wrongOnlyAt = (wrong: number, type: S.Codec<number>) =>
+    codecVia(S.String, type, (value) => String(value === wrong ? value - 1 : value), Number)
+
+  const FLAGS = Array.from({ length: 12 }, (_, index) => `flag${index}`)
+
+  const Flags = S.Struct(Object.fromEntries(FLAGS.map((flag) => [flag, S.Boolean])))
+
+  const bitsOf = (flags: typeof Flags.Type): string => FLAGS.map((flag) => flags[flag] === true ? '1' : '0').join('')
+
+  const OneWrongFlagCombination = codecVia(
+    S.String,
+    Flags,
+    (flags) => bitsOf(flags).replace('101100111010', '000000000000'),
+    (bits) => Object.fromEntries(FLAGS.map((flag, index) => [flag, bits[index] === '1'])),
+  )
+
+  const DropsName = S.Union([S.Struct({ id: S.Int }), S.Struct({ id: S.Int, name: S.String })])
+
+  const JsonInt = S.fromJsonString(S.Int)
+
+  const FromText = codecVia(S.String, S.Number.pipe(S.overrideToEquivalence(() => Object.is)), String, Number)
+
+  const TruncatedDeepInside = S.Struct({
+    items: S.Array(
+      S.Struct({
+        ...Object.fromEntries(Array.from({ length: 30 }, (_, index) => [`field${index}`, S.String])),
+        count: Truncated,
+      }),
+    ),
+  })
+
+  const FAILING: Readonly<
+    Record<string, { readonly failures: Effect.Effect<ReadonlyArray<unknown>>; readonly shows: Record<string, string> }>
+  > = {
+    IntegersAreCutTo32Bits: {
+      failures: failuresOfRegisteredLaws(Truncated),
+      shows: { input: '2147483648', decoded: '-2147483648' },
+    },
+    OnlyTheDeclaredMaximumIsWrong: {
+      failures: failuresOfRegisteredLaws(wrongOnlyAt(65_535, Port)),
+      shows: { input: '65535', decoded: '65534' },
+    },
+    OneFieldDeepInsideIsWrong: {
+      failures: failuresOfRegisteredLaws(TruncatedDeepInside),
+      shows: { part: '.items[].count', input: '{"field":2147483648}' },
+    },
+    AStrictEquivalenceSeesTheLostSignOfZero: {
+      failures: failuresOfRegisteredLaws(FromText),
+      shows: { input: '-0', decoded: '0' },
+    },
+    OnlyANumberFromTheSourceIsWrong: {
+      failures: failuresOfRegisteredLaws(wrongOnlyAt(86_400, S.Int), { constants: [86_400] }),
+      shows: { input: '86400', decoded: '86399' },
+    },
+    OneCombinationOfTwelveFlagsIsWrong: {
+      failures: failuresOfRegisteredLaws(OneWrongFlagCombination),
+      shows: { encoded: '"000000000000"' },
+    },
+    AUnionDropsAField: {
+      failures: failuresOfRegisteredLaws(DropsName),
+      shows: { decoded: '{"id":0}' },
+    },
+    AUnionInAListDropsAField: {
+      failures: failuresOfRegisteredLaws(S.Array(DropsName)),
+      shows: { part: '[]', decoded: '{"id":0}' },
+    },
+    AUnionInsideJsonTextDropsAField: {
+      failures: failuresOfRegisteredLaws(S.fromJsonString(DropsName)),
+      shows: { decoded: '{"id":0}' },
+    },
+  }
+
+  for (const [fault, { failures, shows }] of Object.entries(FAILING)) {
+    it(`Should_ShowTheBrokenValue_When_${fault}`, function*({ expect }) {
+      const [failure] = yield* failures
+      yield* expect(failure).toMatchObject({
+        _tag: 'LawRefuted',
+        observed: expect.arrayContaining(Object.entries(shows)),
+      })
+    })
+  }
+
+  class Person extends S.Class<Person>('Person')({ name: S.String, age: S.optional(S.Int) }) {}
+
+  interface Tree {
+    readonly value: number
+    readonly children: ReadonlyArray<Tree>
+  }
+
+  const Tree = S.Struct({ value: S.Int, children: S.Array(S.suspend((): S.Codec<Tree> => Tree)) })
+
+  const UndeclaredLeavesTheKeyOut = S.Struct({
+    source: S.optionalKey(S.String).pipe(
+      S.decodeTo(S.String, {
+        decode: SchemaGetter.withDefault(Effect.succeed('undeclared')),
+        encode: SchemaGetter.transformOptional(Option.filter((source: string) => source !== 'undeclared')),
+      }),
+    ),
+  })
+
+  const CORRECT: Readonly<Record<string, Effect.Effect<ReadonlyArray<unknown>>>> = {
+    NumberFromString: failuresOfRegisteredLaws(S.NumberFromString),
+    FiniteFromString: failuresOfRegisteredLaws(S.FiniteFromString),
+    BigIntFromString: failuresOfRegisteredLaws(S.BigIntFromString),
+    DateFromString: failuresOfRegisteredLaws(S.DateFromString),
+    DateFromMillis: failuresOfRegisteredLaws(S.DateFromMillis),
+    JsonInt: failuresOfRegisteredLaws(JsonInt),
+    UndeclaredLeavesTheKeyOut: failuresOfRegisteredLaws(UndeclaredLeavesTheKeyOut),
+    Person: failuresOfRegisteredLaws(Person),
+    Tree: failuresOfRegisteredLaws(Tree),
+    OptionOfNumber: failuresOfRegisteredLaws(S.Option(S.Number)),
+    MapOfNumbers: failuresOfRegisteredLaws(S.ReadonlyMap(S.String, S.Number)),
+  }
+
+  const tried: Array<number> = []
+
+  const RecordsEachPort = codecVia(S.String, Port, (port) => {
+    tried.push(port)
+    return String(port)
+  }, Number)
+
+  const portLaws = failuresOfRegisteredLaws(RecordsEachPort)
+
+  it('Should_TryBothDeclaredLimitsAndNothingBeyondThem_When_TheSchemaDeclaresARange', function*({ expect }) {
+    yield* portLaws
+    yield* expect([Math.min(...tried), Math.max(...tried)]).toEqual([1, 65_535])
+  })
+
+  for (const [name, failures] of Object.entries(CORRECT)) {
+    it(`Should_PassTheLaws_When_TheSchemaIs${name}`, function*({ expect }) {
+      yield* expect(yield* failures).toEqual([])
+    })
+  }
+}

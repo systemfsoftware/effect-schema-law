@@ -32,7 +32,7 @@ import { Schema as S } from 'effect'
 export const Email = S.String.pipe(S.brand('Email'))
 ```
 
-Each generated shard registers `ruleOfSchemas(...)` and `recursionLaws(...)` for its assigned schemas. Vitest then runs those property tests like any other test files. The generated bodies import each schema under a unique local alias, so schemas with the same exported name in different modules keep their own laws.
+Each generated shard registers `ruleOfSchemas(...)` and `recursionLaws(...)` for its assigned schemas. It passes `ruleOfSchemas` the numbers, strings and pattern characters written in the schema's file and in the files that file reaches through relative imports, so the laws try the values a codec is most likely to break at. Vitest then runs those property tests like any other test files. The generated bodies import each schema under a unique local alias, so schemas with the same exported name in different modules keep their own laws.
 
 ## Projects
 
@@ -83,7 +83,7 @@ export default defineConfig({
 | --------- | ---------------------------------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | `dir`     | `string`                           | `'src'`    | Source directory to scan, resolved relative to the Vite root. `.ts` files are walked recursively; `node_modules` and `.git` are skipped. |
 | `project` | `string`                           | —          | Name of the configured Vitest project that should run the generated shards. Required when `test.projects` is configured.                 |
-| `runs`    | `Readonly<Record<string, number>>` | —          | Per-schema draw override passed to `ruleOfSchemas` for schemas whose exported name matches a key.                                        |
+| `runs`    | `Readonly<Record<string, number>>` | —          | Random draws to add for each schema whose exported name matches a key. Passed to `ruleOfSchemas` as `runs`.                              |
 | `shards`  | `number`                           | _required_ | Shard count, an integer of at least 2. The plugin always generates `schema-laws.generated/shard-NN.test.ts`.                             |
 
 ## API

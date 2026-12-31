@@ -2,7 +2,7 @@
 
 Property-test codec and generation laws for [Effect Schema](https://effect.website), as ordinary Vitest tests.
 
-Effect's documentation states [The Rule of Schemas](https://effect.website/docs/v3/schema/introduction#the-rule-of-schemas): schemas should be defined so that encoding and then decoding a value returns the original value. A schema whose encoder and decoder disagree still compiles, and its ordinary tests can pass. `ruleOfSchemas` turns that rule into property tests that draw inputs through Effect's native `Arbitrary` runner. `recursionLaws` adds the matching generation laws for recursive unions.
+Effect's documentation states [The Rule of Schemas](https://effect.website/docs/v3/schema/introduction#the-rule-of-schemas): schemas should be defined so that encoding and then decoding a value returns the original value. A schema whose encoder and decoder disagree still compiles, and its ordinary tests can pass. `ruleOfSchemas` turns that rule into tests that try the edge values of every part of the schema, the same ones on every run. `recursionLaws` adds the matching generation laws for recursive unions.
 
 ## Install
 
@@ -37,9 +37,9 @@ Call `ruleOfSchemas(name, schema)` at the top level of a Vitest test file, or in
 - **Encode stability** — re-encoding the decoded value is equivalent to the original encoded form.
 - **One-way schemas** — a codec that refuses one direction settles the laws that can apply to it. See [One-way schemas](#one-way-schemas).
 - **Determinism** — when a refusal is observed, an additional law checks that decoding or encoding twice yields the same outcome and equivalent values.
-- **Never a silent pass** — a law whose draws never produce an instance ends skipped with a reason. A refutation is raised before the skip decision.
+- **Never a silent pass** — a law whose values never produce an instance ends skipped with a reason. A refutation is raised before the skip decision.
 
-A failing law says what broke, shows the shrunk input and what the codec did with it, and suggests a fix:
+A failing law says what broke, shows the input and what the codec did with it, and suggests a fix. When the fault is in one part of a larger schema, a `part` line names it, such as `.items[].count`:
 
 ```text
 LawRefuted: ∀x_EmailEnc_=x: decoding the encoded value returned a different value
@@ -56,22 +56,54 @@ LawRefuted: ∀x_EmailEnc_=x: decoding the encoded value returned a different va
 | `LawErred`      | The codec threw or ran asynchronously. `step` names the side, and the original error is the `cause`. |
 | `LawDrawFailed` | No input could be generated, so the law was not judged.                                              |
 
+## Which values are tried
+
+The round-trip laws make no random draws unless you ask for them, so the same code gives the same result on every run. They test each part that can break by itself, innermost first, and then the whole schema. A part can break when it has a transformation, a check or a declared type, or is a union.
+
+Each part is tried with:
+
+- **The range of its types** — for numbers, both signs around every power of two and ten, fractions, `-0`, `NaN` and the infinities. For strings, every ASCII character, whitespace and one character from each Unicode category, in several positions, and lengths up to 1,025. For lists, lengths up to 1,025, with items all different and all equal.
+- **The limits it declares**, such as `isBetween`, `isMaxLength` and the values beside them.
+- **The constants of its code**, passed as `constants`. A codec usually breaks beside a number or a string it mentions. `@systemfsoftware/effect-schema-vite` reads them from the source for you.
+- **Every value**, when there are at most 4,096. A struct of twelve flags has all its combinations tried.
+
+A value from one member of a union must come back as a value of that member. This finds a union such as `{ id }` or `{ id, name }` that drops `name`.
+
+### Telling `-0` from `0`
+
+The laws compare with the schema's own equivalence, and Effect's says `-0` equals `0`. To make a codec that loses the sign fail, declare a stricter equivalence:
+
+```ts
+const Signed = S.Number.pipe(S.overrideToEquivalence(() => Object.is))
+```
+
+### What the laws can miss
+
+- **A combination of conditions**, such as text of exactly five characters with a `Q` in the middle. Set `runs` to add random draws for a schema at risk of this.
+- **A value nothing points to**, such as a number that is wrong by itself and appears only inside a third-party library.
+- **Input the schema should have refused.** Every value tried is one the schema accepts.
+
 ## Options and API
 
 ```ts
-ruleOfSchemas('Email', Email, { runs: 250 })
+ruleOfSchemas('Timeout', Timeout, { constants: [86400, 'never'], runs: 250 })
 
 // Curried form
-ruleOfSchemas('Email')(Email, { runs: 250 })
+ruleOfSchemas('Timeout')(Timeout, { constants: [86400, 'never'], runs: 250 })
 ```
 
 | Export                 | Signature                          | What it does                                                                                |
 | ---------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------- |
 | `ruleOfSchemas`        | `(name, schema, options?) => void` | Registers the codec laws for an Effect `Codec`.                                             |
 | `recursionLaws`        | `(label, schema) => void`          | Registers generation laws for a recursive union, or nothing if there is no recursion cycle. |
-| `RuleOfSchemasOptions` | `{ runs?: number }`                | Overrides the draw count for both codec laws.                                               |
+| `RuleOfSchemasOptions` | `{ constants?, runs? }`            | The two options below.                                                                      |
 
-`runs` defaults to 100 property draws. Pass it as the third argument, or via the curried form.
+| Option      | Type                                        | Default | What it does                                                                                                                   |
+| ----------- | ------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `constants` | `ReadonlyArray<number \| bigint \| string>` | `[]`    | Constants of the codec's code. The laws also try the values beside them, and text and lists of those lengths.                  |
+| `runs`      | `number`                                    | —       | Adds this many random draws to each round-trip law. For the determinism laws of a one-way schema, it replaces the draw budget. |
+
+Without `runs`, the determinism laws draw 100 inputs, or the budget your test runner provides.
 
 ## One-way schemas
 
@@ -93,12 +125,12 @@ The generated laws do not prove that a one-way decode maps each input to the rig
 
 ## A law that evaluated nothing
 
-A law never reports a pass for a relation no draw evaluated. When every draw held but no draw was an instance, the test ends skipped with the reason:
+A law never reports a pass for a relation no value evaluated. When every value held but none was an instance, the test ends skipped with the reason:
 
 - a surviving-direction decode law whose Encoded side the generator cannot draw decodable values from — declare the wire format on the Encoded side so the generator can draw it, or write the transformation over the parsed value; until then only examples and contract cases exercise the decoder;
 - a Type-side law titled `=x` on which no value completed a round trip, or an encode-determinism law on which no value encoded.
 
-A law under a `→Forbidden|=x` title has an instance on every draw, because the refusal is part of what it states.
+A law under a `→Forbidden|=x` title has an instance on every value, because the refusal is part of what it states.
 
 ## Recursive schemas
 
