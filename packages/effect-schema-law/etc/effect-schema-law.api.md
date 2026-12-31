@@ -18,8 +18,10 @@ export function ruleOfSchemas(name: string): <A, I>(schema: Schema.Codec<A, I>, 
 // @public (undocumented)
 export function ruleOfSchemas<A, I>(name: string, schema: Schema.Codec<A, I>, options?: RuleOfSchemasOptions): void;
 
-// @public
+// @public (undocumented)
 export interface RuleOfSchemasOptions {
+    // (undocumented)
+    readonly constants?: ReadonlyArray<number | bigint | string> | undefined;
     // (undocumented)
     readonly runs?: number | undefined;
 }

@@ -18,6 +18,7 @@ import {
   SHARD_FILE_NAME,
   shardFileName,
 } from './schema-shards.js'
+import { constantsText, reachableConstantsReader } from './source-constants.js'
 
 /**
  * Options for {@link inlineSchemaTests}.
@@ -194,10 +195,22 @@ const ensureIgnoreMarker = async (generatedDir: string): Promise<void> => {
   await writeFile(markerPath, GENERATED_DIRECTORY_IGNORE)
 }
 
+const constantsTextReader = async (schemas: readonly FoundSchema[]): Promise<(filePath: string) => string> => {
+  const constantsReachedFrom = reachableConstantsReader((filePath) => readFile(filePath, 'utf8'))
+  const filePaths = [...new Set(schemas.map((schema) => schema.filePath))]
+  const texts = new Map(
+    await Promise.all(
+      filePaths.map(async (filePath) => [filePath, constantsText(await constantsReachedFrom(filePath))] as const),
+    ),
+  )
+  return (filePath) => texts.get(filePath) ?? '[]'
+}
+
 const desiredShardFiles = (
   generatedDir: string,
   targetDir: string,
   schemas: readonly FoundSchema[],
+  constantsTextOf: (filePath: string) => string,
   rootDir: string,
   shardCount: number,
   runs: Readonly<Record<string, number>> | undefined,
@@ -208,7 +221,7 @@ const desiredShardFiles = (
     buckets.map((bucket, index) => {
       const filename = shardFileName(index)
       const shardPath = join(generatedDir, filename)
-      return [filename, renderShardSuite(shardPath, targetDir, bucket, nameCount, runs)] as const
+      return [filename, renderShardSuite(shardPath, targetDir, bucket, nameCount, constantsTextOf, runs)] as const
     }),
   )
 }
@@ -244,7 +257,8 @@ const materializeShards = async (
   await mkdir(generatedDir, { recursive: true })
   await ensureIgnoreMarker(generatedDir)
   const schemas = findExportedSchemas(targetDir)
-  const desired = desiredShardFiles(generatedDir, targetDir, schemas, rootDir, shardCount, runs)
+  const constantsTextOf = await constantsTextReader(schemas)
+  const desired = desiredShardFiles(generatedDir, targetDir, schemas, constantsTextOf, rootDir, shardCount, runs)
   await writeDesiredShards(generatedDir, desired)
   await removeStaleShards(generatedDir, desired)
 }

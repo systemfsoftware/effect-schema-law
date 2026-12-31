@@ -56,7 +56,7 @@ const truncated = (text: string): string =>
   text.length > MAX_SHOWN ? `${text.slice(0, MAX_SHOWN)}… (${text.length - MAX_SHOWN} more characters)` : text
 
 /** A value as a law failure prints it. */
-export const show = (value: unknown): string => truncated(Formatter.format(value))
+export const show = (value: unknown): string => Object.is(value, -0) ? '-0' : truncated(Formatter.format(value))
 
 export const broken = (kind: LawBreachKind, observed: LawBreach['observed']): LawBroken => ({
   holds: false,
@@ -123,10 +123,15 @@ const erredOf = (
     cause,
   })
 
-const defectOf = (law: string, values: ReadonlyArray<unknown>, error: unknown): LawErred =>
+const defectOf = (
+  law: string,
+  values: ReadonlyArray<unknown>,
+  error: unknown,
+  where: LawBreach['observed'],
+): LawErred =>
   error instanceof CodecDefect
-    ? erredOf(law, values, error.cause, [['step', error.step]])
-    : erredOf(law, values, error, [])
+    ? erredOf(law, values, error.cause, [...where, ['step', error.step]])
+    : erredOf(law, values, error, where)
 
 const stepFailureOf = (
   law: string,
@@ -135,7 +140,7 @@ const stepFailureOf = (
 ): LawErred | LawDrawFailed =>
   isSampleError(error)
     ? new LawDrawFailed({ law, kind: 'Exhausted', detail: sampleDetailOf(error) })
-    : defectOf(law, values, error)
+    : defectOf(law, values, error, [])
 
 const lawStep = <V extends ReadonlyArray<unknown>, E>(
   law: string,
@@ -208,6 +213,55 @@ export const runLaw = async <G extends Gens, E>(
   runs?: number,
 ): Promise<boolean> => checkLaw(law, of, judge, orDefaultRuns(runs))
 
+export interface FixedInput {
+  readonly values: ReadonlyArray<unknown>
+  readonly verdict: () => LawVerdict
+}
+
+export interface FixedRound {
+  readonly part: string
+  readonly inputs: ReadonlyArray<FixedInput>
+}
+
+const partLineOf = (part: string): LawBreach['observed'] => part === '' ? [] : [['part', part]]
+
+const fixedVerdict = (law: string, part: string, input: FixedInput): LawVerdict => {
+  try {
+    return input.verdict()
+  } catch (error) {
+    throw defectOf(law, input.values, error, partLineOf(part))
+  }
+}
+
+const heldOrRefuted = (law: string, part: string, verdict: LawVerdict): LawHeld => {
+  if (verdict.holds) return verdict
+  const { kind, observed } = verdict.breach
+  throw new LawRefuted({ law, kind, observed: [...partLineOf(part), ...observed] })
+}
+
+const roundInstances = (law: string, { part, inputs }: FixedRound): ReadonlyArray<LawHeld> =>
+  inputs.map((input) => heldOrRefuted(law, part, fixedVerdict(law, part, input))).filter((held) => held.instance)
+
+const fixedInstanceCount = (law: string, rounds: Iterable<FixedRound>): number => {
+  let instances = 0
+  for (const round of rounds) instances += roundInstances(law, round).length
+  return instances
+}
+
+interface FixedSpec<G extends Gens, S> {
+  readonly of: G
+  readonly subject: S
+  readonly rounds: () => Iterable<FixedRound>
+  readonly extraRuns: number
+}
+
+const extraDrawsInstanced = async <G extends Gens, S>(
+  law: string,
+  { of, subject, extraRuns }: FixedSpec<G, S>,
+  judge: (subject: S, values: Values<G>) => LawVerdict,
+): Promise<boolean> =>
+  extraRuns === 0 ? false : checkLaw(law, of, (values) => Effect.sync(() => judge(subject, values)), extraRuns)
+
 interface SkipContext {
   skip(note?: string): unknown
 }
@@ -268,6 +322,19 @@ export const skipIfUninstanced = (context: SkipContext, instanced: boolean, reas
 export const notRunProp = (name: string, skipReason: string): void =>
   register(name, async (context) => {
     skipIfUninstanced(context, false, skipReason)
+  })
+
+export const fixedProp = <const G extends Gens, S>(
+  name: string,
+  spec: FixedSpec<G, S>,
+  judge: (subject: S, values: Values<G>) => LawVerdict,
+  skipReason: string,
+): void =>
+  register(name, async (context) => {
+    arbitraryOrFailed(name, spec.of)
+    const fixed = fixedInstanceCount(name, spec.rounds()) > 0
+    const drawn = await extraDrawsInstanced(name, spec, judge)
+    skipIfUninstanced(context, [fixed, drawn].includes(true), skipReason)
   })
 
 export const instancedProp = <const G extends Gens, S>(
