@@ -164,6 +164,24 @@ if (import.meta.vitest !== void 0) {
     yield* expect([Math.min(...tried), Math.max(...tried)]).toEqual([1, 65_535])
   })
 
+  const portsEncodedBeside = (fields: S.Struct.Fields) => {
+    const encoded: Array<number> = []
+    const CountsEachPort = codecVia(S.String, Port, (port) => {
+      encoded.push(port)
+      return String(port)
+    }, Number)
+    return failuresOfRegisteredLaws(S.Struct({ port: CountsEachPort, ...fields })).pipe(
+      Effect.map(() => encoded.length),
+    )
+  }
+
+  const encodedAlone = portsEncodedBeside({})
+  const encodedBesideText = portsEncodedBeside({ text: S.String })
+
+  it('Should_AddLittleWork_When_AStructGainsAPlainField', function*({ expect }) {
+    yield* expect(yield* encodedBesideText).toBeLessThan(2 * (yield* encodedAlone))
+  })
+
   for (const [name, failures] of Object.entries(CORRECT)) {
     it(`Should_PassTheLaws_When_TheSchemaIs${name}`, function*({ expect }) {
       yield* expect(yield* failures).toEqual([])
