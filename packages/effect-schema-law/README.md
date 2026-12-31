@@ -67,7 +67,7 @@ Each part is tried with:
 - **The constants of its code**, passed as `constants`. A codec usually breaks beside a number or a string it mentions. `@systemfsoftware/effect-schema-vite` reads them from the source for you.
 - **Every value**, when there are at most 4,096. A struct of twelve flags has all its combinations tried.
 
-A part that only groups others, such as a plain struct or a union whose members carry different tags, gets a few values of each field. The fields themselves get the full set where they are tested.
+A part that only groups others, such as a plain struct or a union whose members carry different tags, gets a few values of each field. The fields themselves get the full set where they are tested. A union whose members carry no tag gets each character and constant once, not in several positions.
 
 A value from one member of a union must come back as a value of that member. This finds a union such as `{ id }` or `{ id, name }` that drops `name`.
 

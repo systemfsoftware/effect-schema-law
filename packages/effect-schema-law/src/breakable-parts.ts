@@ -1,17 +1,19 @@
 import { Match, Schema as S, SchemaAST } from 'effect'
-import { allOf, anyOf, present } from './lists.js'
+import { codecItOnlyRechecks, onlyBuildsAClass, transforms } from './encodings.js'
+import { allOf, anyOf } from './lists.js'
+import { confusableMembersOf } from './union-members.js'
+
+export type OwnCode = 'none' | 'choice' | 'check' | 'transformation'
 
 export interface Trial {
   readonly source: S.Codec<unknown>
   readonly returnedAs: S.Codec<unknown>
+  readonly ownCode: OwnCode
 }
-
-export type OwnCode = 'none' | 'choice' | 'check' | 'transformation'
 
 export interface BreakablePart {
   readonly path: string
   readonly schema: S.Codec<unknown>
-  readonly ownCode: OwnCode
   readonly trials: ReadonlyArray<Trial>
   readonly inputsFrom: (values: ReadonlyArray<unknown>) => ReadonlyArray<unknown>
 }
@@ -44,101 +46,22 @@ const elementsOf = (ast: SchemaAST.Arrays, path: string): ReadonlyArray<Child> =
   ...ast.rest.map(childAt(`${path}[]`)),
 ]
 
+const codecsOf = (ast: SchemaAST.Declaration): ReadonlyArray<SchemaAST.AST> => {
+  const rechecked = codecItOnlyRechecks(ast)
+  return rechecked.length > 0 ? rechecked : ast.typeParameters
+}
+
 const childrenOf = (ast: SchemaAST.AST, path: string): ReadonlyArray<Child> =>
   Match.value(ast).pipe(
     Match.tag('Suspend', ({ thunk }) => [childAt(path)(thunk())]),
     Match.tag('Union', ({ types }) => types.map(childAt(path))),
-    Match.tag('Declaration', ({ typeParameters }) => typeParameters.map(childAt(path))),
+    Match.tag('Declaration', (declaration) => codecsOf(declaration).map(childAt(path))),
     Match.tag('Objects', (objects) => fieldsOf(objects, path)),
     Match.tag('Arrays', (arrays) => elementsOf(arrays, path)),
     Match.orElse((): ReadonlyArray<Child> => []),
   )
 
-export const wrapsItsParameter = (ast: SchemaAST.Declaration): boolean =>
-  present(ast.typeParameters[0]).some((parameter) => ast.encoding?.[0].to === parameter)
-
-const onlyBuildsAClass = (ast: SchemaAST.AST): boolean =>
-  Match.value(ast).pipe(
-    Match.tag('Declaration', (declaration) => allOf([ast.encoding?.length === 1, wrapsItsParameter(declaration)])),
-    Match.orElse(() => false),
-  )
-
-const transforms = (ast: SchemaAST.AST): boolean => allOf([ast.encoding !== undefined, !onlyBuildsAClass(ast)])
-
-type Accepted = 'anything' | 'string' | 'number' | 'bigint' | 'boolean' | 'symbol' | 'null' | 'undefined' | 'object'
-
-interface Member {
-  readonly accepts: Accepted
-  readonly literals: ReadonlyMap<PropertyKey, SchemaAST.LiteralValue>
-}
-
-const ITSELF: unique symbol = Symbol('itself')
-
-const memberAccepting = (accepts: Accepted, literals: Member['literals'] = new Map()): Member => ({ accepts, literals })
-
-const alwaysHoldsALiteral = (type: SchemaAST.AST): type is SchemaAST.Literal =>
-  allOf([SchemaAST.isLiteral(type), !SchemaAST.isOptional(type), !transforms(type)])
-
-const literalFieldsOf = (ast: SchemaAST.Objects): Member['literals'] =>
-  new Map(
-    ast.propertySignatures.flatMap(({ name, type }) =>
-      [type].filter(alwaysHoldsALiteral).map(({ literal }) => [name, literal] as const)
-    ),
-  )
-
-const literalAccepted = (literal: SchemaAST.LiteralValue): Accepted =>
-  Match.value(literal).pipe(
-    Match.when(Match.string, (): Accepted => 'string'),
-    Match.when(Match.number, (): Accepted => 'number'),
-    Match.when(Match.bigint, (): Accepted => 'bigint'),
-    Match.when(Match.boolean, (): Accepted => 'boolean'),
-    Match.exhaustive,
-  )
-
-const hasFields = (ast: SchemaAST.Objects): boolean => ast.propertySignatures.length + ast.indexSignatures.length > 0
-
-const classMember = (ast: SchemaAST.Declaration): Member => {
-  const [fields] = [ast].filter(onlyBuildsAClass).flatMap(({ typeParameters }) => typeParameters)
-  return fields === undefined ? memberAccepting('anything') : memberOf(fields)
-}
-
-const untransformedMember = (ast: SchemaAST.AST): Member =>
-  Match.value(ast).pipe(
-    Match.tag('String', 'TemplateLiteral', () => memberAccepting('string')),
-    Match.tag('Number', () => memberAccepting('number')),
-    Match.tag('BigInt', () => memberAccepting('bigint')),
-    Match.tag('Boolean', () => memberAccepting('boolean')),
-    Match.tag('Symbol', 'UniqueSymbol', () => memberAccepting('symbol')),
-    Match.tag('Null', () => memberAccepting('null')),
-    Match.tag('Undefined', 'Void', () => memberAccepting('undefined')),
-    Match.tag('Literal', ({ literal }) => memberAccepting(literalAccepted(literal), new Map([[ITSELF, literal]]))),
-    Match.tag('Arrays', () => memberAccepting('object')),
-    Match.tag('Objects', (objects) =>
-      memberAccepting(hasFields(objects) ? 'object' : 'anything', literalFieldsOf(objects))),
-    Match.tag('Declaration', classMember),
-    Match.orElse(() =>
-      memberAccepting('anything')
-    ),
-  )
-
-const memberOf = (ast: SchemaAST.AST): Member =>
-  transforms(ast) ? memberAccepting('anything') : untransformedMember(ast)
-
-const acceptOtherTypes = (left: Member, right: Member): boolean =>
-  allOf([left.accepts !== right.accepts, left.accepts !== 'anything', right.accepts !== 'anything'])
-
-const holdOtherLiterals = (left: Member, right: Member): boolean =>
-  [...left.literals].some(([name, literal]) => allOf([right.literals.has(name), right.literals.get(name) !== literal]))
-
-const neverAcceptTheSameValue = (left: Member, right: Member): boolean =>
-  anyOf([acceptOtherTypes(left, right), holdOtherLiterals(left, right)])
-
-const everyPairIsApart = ({ types }: SchemaAST.Union): boolean => {
-  const members = types.map(memberOf)
-  return members.every((left, index) => members.slice(index + 1).every((right) => neverAcceptTheSameValue(left, right)))
-}
-
-const choosesByValue = (ast: SchemaAST.AST): boolean => SchemaAST.isUnion(ast) && !everyPairIsApart(ast)
+const choosesByValue = (ast: SchemaAST.AST): boolean => SchemaAST.isUnion(ast) && confusableMembersOf(ast).length > 0
 
 const hasOwnEquivalence = (ast: SchemaAST.AST): boolean => ast.annotations?.['toEquivalence'] !== undefined
 
@@ -158,18 +81,38 @@ const untransformedCodeOf = (ast: SchemaAST.AST): OwnCode => isChecked(ast) ? 'c
 const ownCodeOf = (ast: SchemaAST.AST): OwnCode => transforms(ast) ? 'transformation' : untransformedCodeOf(ast)
 
 export const canBreakAlone = (ast: SchemaAST.AST): boolean =>
-  anyOf([ownCodeOf(ast) !== 'none', SchemaAST.isUnion(ast), SchemaAST.isDeclaration(ast)])
+  [SchemaAST.isUnion, SchemaAST.isDeclaration].some((isKind) => isKind(ast)) || ownCodeOf(ast) !== 'none'
+
+interface Source {
+  readonly ast: SchemaAST.AST
+  readonly ownCode: OwnCode
+}
+
+const membersOf = (union: SchemaAST.Union, ownCode: OwnCode): ReadonlyArray<Source> => {
+  const confusable = confusableMembersOf(union)
+  return union.types.map((ast) => ({
+    ast,
+    ownCode: allOf([ownCode === 'choice', !confusable.includes(ast)]) ? 'none' : ownCode,
+  }))
+}
+
+const sourcesOf = (ast: SchemaAST.AST): ReadonlyArray<Source> => {
+  const ownCode = ownCodeOf(ast)
+  return SchemaAST.isUnion(ast) ? membersOf(ast, ownCode) : [{ ast, ownCode }]
+}
 
 const trialsOf = (
   ast: SchemaAST.AST,
   placed: (codec: S.Codec<unknown>) => S.Codec<unknown>,
 ): ReadonlyArray<Trial> =>
-  (SchemaAST.isUnion(ast) ? ast.types : [ast]).map(codecOf).map((source) => ({ source, returnedAs: placed(source) }))
+  sourcesOf(ast).map((from) => {
+    const source = codecOf(from.ast)
+    return { source, returnedAs: placed(source), ownCode: from.ownCode }
+  })
 
 const partByItself = (path: string, ast: SchemaAST.AST): BreakablePart => ({
   path,
   schema: codecOf(ast),
-  ownCode: ownCodeOf(ast),
   trials: trialsOf(ast, (codec) => codec),
   inputsFrom: (values) => values,
 })
@@ -177,7 +120,6 @@ const partByItself = (path: string, ast: SchemaAST.AST): BreakablePart => ({
 const partInField = (path: string, ast: SchemaAST.AST): BreakablePart => ({
   path,
   schema: S.Struct({ field: codecOf(ast) }),
-  ownCode: ownCodeOf(ast),
   trials: trialsOf(ast, (codec) => S.Struct({ field: SchemaAST.isOptional(ast) ? S.optionalKey(codec) : codec })),
   inputsFrom: (values) => [
     ...values.map((field) => ({ field })),
