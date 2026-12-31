@@ -70,7 +70,6 @@
     "@systemfsoftware/vitest-config": "^0.2.4",
     "@types/node": "catalog:",
     "@vitest/coverage-v8": "catalog:",
-    "effect": "catalog:",
     "oxlint": "catalog:oxlint",
     "rimraf": "catalog:",
     "tsdown": "catalog:",
@@ -78,7 +77,6 @@
     "vitest": "catalog:"
   },
   "peerDependencies": {
-    "effect": "catalog:peers",
     "typescript": ">=5.0.0"
   },
   "publishConfig": {

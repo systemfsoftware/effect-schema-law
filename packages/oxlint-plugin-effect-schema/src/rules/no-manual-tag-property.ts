@@ -1,7 +1,6 @@
 import { defineRule } from '@oxlint/plugins'
 import type { Context, ESTree } from '@oxlint/plugins'
-import { Schema as S } from 'effect'
-import { ANONYMOUS_NAME, meta, nameFor, Options, type OptionsType, TAG_NAME } from './no-manual-tag-property.config.js'
+import { ANONYMOUS_NAME, meta, nameFor, optionsOf, TAG_NAME } from './no-manual-tag-property.config.js'
 import { snippetOf } from './source-snippet.js'
 
 export type MessageIds = 'forbidden'
@@ -51,7 +50,7 @@ const getClassName = (node: ESTree.Class): string => node.id?.type === 'Identifi
 export const noManualTagProperty = defineRule({
   meta,
   create(context: Context) {
-    const options: OptionsType = S.decodeUnknownSync(Options)(context.options[0] ?? {})
+    const options = optionsOf(context.options[0])
     const allow = new Set(options.allow.map((s) => s.toLowerCase()))
 
     const checkClass = (node: ESTree.Class) => {
