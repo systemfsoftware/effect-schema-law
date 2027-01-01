@@ -38,7 +38,7 @@ ones.
 A lower cost does not make a law safe from a time limit. Codecs run without pausing, so the test runner cannot stop a
 law early: it reads the clock once the law is done and fails a correct result. That clock also counts the time the
 machine gave to other work, and a law well inside the limit on a quiet machine came close to it on a busy one. So the
-laws carry no time limit, and a test that counts encodes guards their cost.
+laws of `ruleOfSchemas` and `recursionLaws` carry no time limit, and a test that counts encodes guards their cost.
 
 Before cutting values, write broken schemas aimed at exactly what the cut removes, and run them before and after. A
 fault list written earlier passes either way, since nothing in it depends on the values being removed.

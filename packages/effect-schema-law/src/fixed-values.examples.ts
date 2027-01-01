@@ -1,6 +1,6 @@
 import { it } from '@systemfsoftware/vitest'
 import { Effect, Option, Schema as S, SchemaGetter, SchemaParser, SchemaTransformation } from 'effect'
-import { vi } from 'vitest'
+import { describe } from 'vitest'
 import { ruleOfSchemas } from './mod.js'
 import { codecVia, failuresOfRegisteredLaws } from './registered-laws.fixture.js'
 
@@ -231,9 +231,9 @@ if (import.meta.vitest !== void 0) {
     return letter
   }, (letter) => letter)
 
-  vi.setConfig({ testTimeout: TEST_LIMIT_MILLIS })
-  ruleOfSchemas('OutlastsTheTestLimit', OutlastsTheTestLimit, { runs: 2 })
-  vi.resetConfig()
+  describe('OutlastsTheTestLimit', { timeout: TEST_LIMIT_MILLIS }, () => {
+    ruleOfSchemas('OutlastsTheTestLimit', OutlastsTheTestLimit, { runs: 2 })
+  })
 
   for (const [name, failures] of Object.entries(CORRECT)) {
     it(`Should_PassTheLaws_When_TheSchemaIs${name}`, function*({ expect }) {

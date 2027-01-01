@@ -71,7 +71,7 @@ A part that only groups others, such as a plain struct or a union whose members 
 
 A value from one member of a union must come back as a value of that member. This finds a union such as `{ id }` or `{ id, name }` that drops `name`.
 
-The schema alone decides how much work a law does, so the laws ignore the `testTimeout` of your Vitest config. A busy machine makes them slower, never red.
+The schema and the two options below decide how much work a law does, so the laws ignore the `testTimeout` of your Vitest config. On a busy machine a law takes longer and gives the same result.
 
 ### Telling `-0` from `0`
 
