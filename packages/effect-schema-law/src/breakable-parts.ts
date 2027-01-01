@@ -130,18 +130,33 @@ const partInField = (path: string, ast: SchemaAST.AST): BreakablePart => ({
 const partOf = ({ path, ast, keyCanBeMissing }: Child): BreakablePart =>
   keyCanBeMissing ? partInField(path, ast) : partByItself(path, ast)
 
-const partsWithin = (child: Child, seen: Set<SchemaAST.AST>): ReadonlyArray<BreakablePart> => {
+const childrenTriedHere = ({ ast, path }: Child, elsewhere: ReadonlySet<SchemaAST.AST>): ReadonlyArray<Child> =>
+  elsewhere.has(ast) ? [] : childrenOf(ast, path)
+
+// Only a field can be tried with its key missing, so an optional one is tried here even when it is tested elsewhere.
+const isTriedHere = (ast: SchemaAST.AST, elsewhere: ReadonlySet<SchemaAST.AST>): boolean =>
+  allOf([canBreakAlone(ast), anyOf([!elsewhere.has(ast), SchemaAST.isOptional(ast)])])
+
+const partsWithin = (
+  child: Child,
+  seen: Set<SchemaAST.AST>,
+  elsewhere: ReadonlySet<SchemaAST.AST>,
+): ReadonlyArray<BreakablePart> => {
   if (seen.has(child.ast)) return []
   seen.add(child.ast)
   return [
-    ...childrenOf(child.ast, child.path).flatMap((next) => partsWithin(next, seen)),
-    ...[child].filter(({ ast }) => canBreakAlone(ast)).map(partOf),
+    ...childrenTriedHere(child, elsewhere).flatMap((next) => partsWithin(next, seen, elsewhere)),
+    ...[child].filter(({ ast }) => isTriedHere(ast, elsewhere)).map(partOf),
   ]
 }
 
-export const partsInnermostFirst = (schema: S.Top): ReadonlyArray<BreakablePart> => {
+export const partsInnermostFirst = (
+  schema: S.Top,
+  testedElsewhere: ReadonlyArray<S.Top>,
+): ReadonlyArray<BreakablePart> => {
   const seen = new Set([schema.ast])
-  return childrenOf(schema.ast, '').flatMap((child) => partsWithin(child, seen))
+  const elsewhere = new Set(testedElsewhere.map(({ ast }) => ast))
+  return childrenOf(schema.ast, '').flatMap((child) => partsWithin(child, seen, elsewhere))
 }
 
 export const wholeOf = (schema: S.Top): BreakablePart => partByItself('', schema.ast)

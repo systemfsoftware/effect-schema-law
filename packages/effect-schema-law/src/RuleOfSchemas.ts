@@ -331,6 +331,7 @@ const isSingleInhabitant = (ast: SchemaAST.AST): boolean => singleValueWithin(as
 export interface RuleOfSchemasOptions {
   readonly runs?: number | undefined
   readonly constants?: ReadonlyArray<number | bigint | string> | undefined
+  readonly testedElsewhere?: ReadonlyArray<S.Top> | undefined
 }
 
 type FixedValuesOf = ReturnType<typeof fixedValuesOf>
@@ -373,11 +374,11 @@ function* roundsOfPart(
 
 function* encodeRoundsOf(
   schema: S.Codec<unknown>,
-  constants: LawConstants,
+  options: RuleOfSchemasOptions | undefined,
   refusalTitle: boolean,
 ): Generator<FixedRound> {
-  const valuesOf = fixedValuesOf(constants)
-  for (const part of [...partsInnermostFirst(schema), wholeOf(schema)]) {
+  const valuesOf = fixedValuesOf(constantsOf(options))
+  for (const part of [...partsInnermostFirst(schema, testedElsewhereOf(options)), wholeOf(schema)]) {
     yield* roundsOfPart(part, valuesOf, refusalTitle)
   }
 }
@@ -415,6 +416,9 @@ const budgetOf = (options: RuleOfSchemasOptions | undefined): number | undefined
 
 const constantsOf = (options: RuleOfSchemasOptions | undefined): LawConstants => present(options?.constants).flat()
 
+const testedElsewhereOf = (options: RuleOfSchemasOptions | undefined): ReadonlyArray<S.Top> =>
+  present(options?.testedElsewhere).flat()
+
 const extraRunsOf = (options: RuleOfSchemasOptions | undefined): number => budgetOf(options) ?? 0
 
 const encodeTitleOf = (name: string, refusalTitle: boolean): string =>
@@ -432,14 +436,13 @@ const registerTypeLaws = <A, I>(
   refusalTitle: boolean,
   options: RuleOfSchemasOptions | undefined,
 ): void => {
-  const constants = constantsOf(options)
   const extraRuns = extraRunsOf(options)
   fixedProp(
     encodeTitleOf(name, refusalTitle),
     {
       of: [subject.schema],
       subject,
-      rounds: () => encodeRoundsOf(subject.schema, constants, refusalTitle),
+      rounds: () => encodeRoundsOf(subject.schema, options, refusalTitle),
       extraRuns,
     },
     (lawSubject, [value]) => encodeLawVerdict(lawSubject, refusalTitle, value),
@@ -517,7 +520,7 @@ const registerSurvivingLaws = <A, I>(
 const registerSingleInhabitant = <A, I>(name: string, subject: LawSubject<A, I>): void => {
   fixedProp(
     `∀x_${name}_=x (${SINGLE_INHABITANT_REASON})`,
-    { of: [subject.schema], subject, rounds: () => encodeRoundsOf(subject.schema, [], false), extraRuns: 0 },
+    { of: [subject.schema], subject, rounds: () => encodeRoundsOf(subject.schema, undefined, false), extraRuns: 0 },
     (lawSubject, [value]) => encodeLawVerdict(lawSubject, false, value),
     NO_ROUND_TRIP_REASON,
   )
