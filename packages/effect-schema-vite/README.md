@@ -32,7 +32,7 @@ import { Schema as S } from 'effect'
 export const Email = S.String.pipe(S.brand('Email'))
 ```
 
-Each generated shard registers `ruleOfSchemas(...)` and `recursionLaws(...)` for its assigned schemas. It passes `ruleOfSchemas` the numbers, strings and pattern characters written in the schema's file and in the files that file reaches through relative imports, so the laws try the values a codec is most likely to break at. Vitest then runs those property tests like any other test files. The generated bodies import each schema under a unique local alias, so schemas with the same exported name in different modules keep their own laws.
+Each generated shard registers `ruleOfSchemas(...)` and `recursionLaws(...)` for its assigned schemas. It passes `ruleOfSchemas` the numbers, strings and pattern characters written in the schema's file and in the files that file reaches through relative imports, so the laws try the values a codec is most likely to break at. It also passes the exported schemas in those files, so a schema that several others hold is tested once, under its own name. Vitest then runs those property tests like any other test files. The generated bodies import each schema under a unique local alias, so schemas with the same exported name in different modules keep their own laws.
 
 ## Projects
 

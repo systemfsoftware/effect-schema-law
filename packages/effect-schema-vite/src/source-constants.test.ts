@@ -1,14 +1,15 @@
 import { it } from '@systemfsoftware/vitest'
 import { Effect } from 'effect'
-import { constantsText, reachableConstantsReader } from './source-constants.js'
+import { constantsText, reachableSourceReader } from './source-constants.js'
 
 const constantsReachedIn = (files: Readonly<Record<string, string>>) =>
-  Effect.promise(() =>
-    reachableConstantsReader(async (filePath) => {
+  Effect.promise(async () => {
+    const { constants } = await reachableSourceReader(async (filePath) => {
       const code = files[filePath]
       return code === undefined ? Promise.reject(new Error(`no file ${filePath}`)) : code
     })('/src/codec.ts')
-  )
+    return constants
+  })
 
 it('Should_FindEachKindOfConstant_When_TheCodecWritesIt', function*({ expect }) {
   const constants = yield* constantsReachedIn({

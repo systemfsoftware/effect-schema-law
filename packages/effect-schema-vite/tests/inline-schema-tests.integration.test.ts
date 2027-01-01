@@ -211,6 +211,7 @@ interface ShardedModule {
 }
 
 interface ShardedRun {
+  readonly failed: ReadonlyArray<string>
   readonly modules: readonly ShardedModule[]
   readonly ok: boolean
   readonly titles: readonly string[]
@@ -278,6 +279,9 @@ const shardedRunOf = async (
         project: module.project.name,
         state: module.state(),
       })),
+      failed: modules
+        .flatMap((module) => [...module.children.allTests('failed')].map((test) => test.fullName))
+        .sort(),
       titles: modules.flatMap((module) => [...module.children.allTests()].map((test) => test.fullName)).sort(),
     }
   } finally {
@@ -334,6 +338,27 @@ writeFileSync(
   join(SHARDED_EMPTY, 'tests', 'stub.integration.test.ts'),
   "import { expect, test } from 'vitest'\n\ntest('stub', () => { expect(1).toBe(1) })\n",
 )
+const SHARDED_SHARING = makeRuntimePackage({
+  'amount.schema.ts': `import { Schema as S, SchemaGetter } from 'effect'
+
+export const Amount = S.String.pipe(
+  S.decodeTo(S.Int, {
+    decode: SchemaGetter.transform(Number),
+    encode: SchemaGetter.transform((amount: number) => String(amount === 40009 ? 0 : amount)),
+  }),
+)
+`,
+  'invoice.schema.ts': `import { Schema as S } from 'effect'
+import { Amount } from './amount.schema.js'
+
+export const Invoice = S.Struct({ total: Amount })
+`,
+  'receipt.schema.ts': `import { Schema as S } from 'effect'
+import { Amount } from './amount.schema.js'
+
+export const Receipt = S.Struct({ paid: Amount, tip: S.Struct({ amount: Amount }) })
+`,
+})
 const SHARDED_UNKNOWN_PROJECT = makeRuntimePackage({ 'a.schema.ts': schemaNamed('Alpha') })
 const SHARDED_ROOT = makeRuntimePackage({
   'a.schema.ts': schemaNamed('Alpha'),
@@ -417,8 +442,6 @@ const NAMESAKES = makePackage('schema-laws-namesake-', {
   'second/money.schema.ts': MONEY,
 })
 
-const BARE = makePackage('schema-laws-empty-', { 'helpers.ts': `export const ok = (x: string) => x.length > 0\n` })
-
 const BARRELLED = makePackage('schema-laws-barrel-', {
   'money/money.schema.ts': MONEY,
   'money/index.ts': `export { Money } from './money.schema.js'\n`,
@@ -447,14 +470,13 @@ const materializeLawSuite = async (root: string): Promise<void> => {
   lawSuites.set(root, [...shardFilesIn(root).values()])
 }
 
-await Promise.all([NESTED, INFERRED, QUOTED, SINGLE, BARE, NAMESAKES].map(materializeLawSuite))
+await Promise.all([NESTED, INFERRED, QUOTED, SINGLE, NAMESAKES].map(materializeLawSuite))
 
 afterAll(() => {
   for (
     const root of [
       NESTED,
       NAMESAKES,
-      BARE,
       BARRELLED,
       QUOTED,
       SINGLE,
@@ -463,6 +485,7 @@ afterAll(() => {
       SHARDED_A,
       SHARDED_B,
       SHARDED_FEW,
+      SHARDED_SHARING,
       SHARDED_EMPTY,
       SHARDED_UNKNOWN_PROJECT,
       SHARDED_ROOT,
@@ -580,15 +603,6 @@ Feature('Generating codec laws for every schema a package exports').body(({ scen
           titles: [String.raw`Money (./pat\'s-money/money.schema)`, 'Money (./plain-money/money.schema)'],
         })
       ),
-    ),
-  )
-
-  scenario(
-    'A package that exports no schemas at all produces no shard',
-    Gherkin.Do.pipe(
-      Given('a package whose source folder holds no schema at all')('pkg', () => Effect.succeed(BARE)),
-      When('the plugin generates that package’s law suite')('code', (s) => Effect.sync(() => lawSuiteFor(s.pkg))),
-      Then('no shard is produced')((s, expect) => expect(s.code).toEqual([])),
     ),
   )
 
@@ -777,6 +791,22 @@ Feature('Generating codec laws for every schema a package exports').body(({ scen
           ],
         })
       ),
+    ),
+  )
+
+  scenario(
+    'A fault in a shared schema is reported once, under the name of the schema that has it',
+    { live: 'a real Vitest run executes the generated shard files on disk' },
+    Gherkin.Do.pipe(
+      Given('a package whose invoice and receipt both hold an amount that loses one value')(
+        'pkg',
+        () => Effect.succeed(SHARDED_SHARING),
+      ),
+      When('the package runs its laws')(
+        'run',
+        (s) => Effect.promise(() => shardedRunOf(s.pkg, 3, { cliProject: 'test', project: 'test' })),
+      ),
+      Then('only the law of the amount fails')((s, expect) => expect(s.run.failed).toEqual(['∀x_AmountEnc_=x'])),
     ),
   )
 

@@ -18,7 +18,7 @@ import {
   SHARD_FILE_NAME,
   shardFileName,
 } from './schema-shards.js'
-import { constantsText, reachableConstantsReader } from './source-constants.js'
+import { type ReachableSource, reachableSourceReader } from './source-constants.js'
 
 /**
  * Options for {@link inlineSchemaTests}.
@@ -195,22 +195,21 @@ const ensureIgnoreMarker = async (generatedDir: string): Promise<void> => {
   await writeFile(markerPath, GENERATED_DIRECTORY_IGNORE)
 }
 
-const constantsTextReader = async (schemas: readonly FoundSchema[]): Promise<(filePath: string) => string> => {
-  const constantsReachedFrom = reachableConstantsReader((filePath) => readFile(filePath, 'utf8'))
+const sourcesReachedBy = async (
+  schemas: readonly FoundSchema[],
+): Promise<ReadonlyMap<string, ReachableSource>> => {
+  const sourceReachedFrom = reachableSourceReader((filePath) => readFile(filePath, 'utf8'))
   const filePaths = [...new Set(schemas.map((schema) => schema.filePath))]
-  const texts = new Map(
-    await Promise.all(
-      filePaths.map(async (filePath) => [filePath, constantsText(await constantsReachedFrom(filePath))] as const),
-    ),
+  return new Map(
+    await Promise.all(filePaths.map(async (filePath) => [filePath, await sourceReachedFrom(filePath)] as const)),
   )
-  return (filePath) => texts.get(filePath) ?? '[]'
 }
 
 const desiredShardFiles = (
   generatedDir: string,
   targetDir: string,
   schemas: readonly FoundSchema[],
-  constantsTextOf: (filePath: string) => string,
+  sources: ReadonlyMap<string, ReachableSource>,
   rootDir: string,
   shardCount: number,
   runs: Readonly<Record<string, number>> | undefined,
@@ -221,7 +220,10 @@ const desiredShardFiles = (
     buckets.map((bucket, index) => {
       const filename = shardFileName(index)
       const shardPath = join(generatedDir, filename)
-      return [filename, renderShardSuite(shardPath, targetDir, bucket, nameCount, constantsTextOf, runs)] as const
+      return [
+        filename,
+        renderShardSuite({ shardPath, srcDir: targetDir, bucket, schemas, nameCount, sources, runs }),
+      ] as const
     }),
   )
 }
@@ -257,8 +259,8 @@ const materializeShards = async (
   await mkdir(generatedDir, { recursive: true })
   await ensureIgnoreMarker(generatedDir)
   const schemas = findExportedSchemas(targetDir)
-  const constantsTextOf = await constantsTextReader(schemas)
-  const desired = desiredShardFiles(generatedDir, targetDir, schemas, constantsTextOf, rootDir, shardCount, runs)
+  const sources = await sourcesReachedBy(schemas)
+  const desired = desiredShardFiles(generatedDir, targetDir, schemas, sources, rootDir, shardCount, runs)
   await writeDesiredShards(generatedDir, desired)
   await removeStaleShards(generatedDir, desired)
 }
