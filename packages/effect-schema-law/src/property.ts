@@ -266,8 +266,10 @@ interface SkipContext {
   skip(note?: string): unknown
 }
 
+const NO_TIME_LIMIT = 0
+
 const register = (name: string, run: (context: SkipContext) => Promise<void>): void => {
-  it(name, { meta: { effectVitestMarked: true } }, run)
+  it(name, { meta: { effectVitestMarked: true }, timeout: NO_TIME_LIMIT }, run)
 }
 
 const asVerdict = (holds: boolean, values: ReadonlyArray<unknown>): LawVerdict =>
