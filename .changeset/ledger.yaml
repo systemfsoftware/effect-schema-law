@@ -15,6 +15,10 @@
   intents:
     - fewer-values-for-large-unions
     - laws-try-fixed-values
+"@systemfsoftware/effect-schema-law@8.0.1":
+  dir: packages/effect-schema-law
+  intents:
+    - laws-have-no-time-limit
 "@systemfsoftware/effect-schema-recursion-budget@3.0.0":
   dir: packages/effect-schema-recursion-budget
   intents:
