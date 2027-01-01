@@ -71,6 +71,8 @@ A part that only groups others, such as a plain struct or a union whose members 
 
 A value from one member of a union must come back as a value of that member. This finds a union such as `{ id }` or `{ id, name }` that drops `name`.
 
+The schema and the two options below decide how much work a law does, so the laws ignore the `testTimeout` of your Vitest config. On a busy machine a law takes longer and gives the same result.
+
 ### Telling `-0` from `0`
 
 The laws compare with the schema's own equivalence, and Effect's says `-0` equals `0`. To make a codec that loses the sign fail, declare a stricter equivalence:
