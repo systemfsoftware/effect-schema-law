@@ -92,9 +92,12 @@ const filesImportedAs = (importer: string, specifier: string): ReadonlyArray<str
 
 const isShortText = (constant: Constant): boolean => String(constant).length <= LONGEST_TEXT
 
-export const reachableConstantsReader = (
-  readSource: ReadSource,
-): (filePath: string) => Promise<ReadonlyArray<Constant>> => {
+export interface ReachableSource {
+  readonly files: ReadonlySet<string>
+  readonly constants: ReadonlyArray<Constant>
+}
+
+export const reachableSourceReader = (readSource: ReadSource): (filePath: string) => Promise<ReachableSource> => {
   const files = new Map<string, Promise<Written>>()
 
   const readWritten = async (filePath: string): Promise<Written> => {
@@ -126,7 +129,10 @@ export const reachableConstantsReader = (
     const reached = new Set<string>()
     await reachFrom(filePath, reached)
     const written = await Promise.all([...reached].sort().map(read))
-    return [...new Set(written.flatMap((file) => file.constants))].filter(isShortText)
+    return {
+      files: reached,
+      constants: [...new Set(written.flatMap((file) => file.constants))].filter(isShortText),
+    }
   }
 }
 

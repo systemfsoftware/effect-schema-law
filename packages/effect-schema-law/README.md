@@ -69,9 +69,11 @@ Each part is tried with:
 
 A part that only groups others, such as a plain struct or a union whose members carry different tags, gets a few values of each field. The fields themselves get the full set where they are tested. A union whose members carry no tag gets each character and constant once, not in several positions.
 
+A schema listed in `testedElsewhere` is left out where another schema holds it, because its own laws already test it. An optional field is still tried with its key missing. `@systemfsoftware/effect-schema-vite` lists the package's exported schemas for you.
+
 A value from one member of a union must come back as a value of that member. This finds a union such as `{ id }` or `{ id, name }` that drops `name`.
 
-The schema and the two options below decide how much work a law does, so the laws ignore the `testTimeout` of your Vitest config. On a busy machine a law takes longer and gives the same result.
+The schema and the options below decide how much work a law does, so the laws ignore the `testTimeout` of your Vitest config. On a busy machine a law takes longer and gives the same result.
 
 ### Telling `-0` from `0`
 
@@ -96,16 +98,17 @@ ruleOfSchemas('Timeout', Timeout, { constants: [86400, 'never'], runs: 250 })
 ruleOfSchemas('Timeout')(Timeout, { constants: [86400, 'never'], runs: 250 })
 ```
 
-| Export                 | Signature                          | What it does                                                                                |
-| ---------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------- |
-| `ruleOfSchemas`        | `(name, schema, options?) => void` | Registers the codec laws for an Effect `Codec`.                                             |
-| `recursionLaws`        | `(label, schema) => void`          | Registers generation laws for a recursive union, or nothing if there is no recursion cycle. |
-| `RuleOfSchemasOptions` | `{ constants?, runs? }`            | The two options below.                                                                      |
+| Export                 | Signature                                 | What it does                                                                                |
+| ---------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `ruleOfSchemas`        | `(name, schema, options?) => void`        | Registers the codec laws for an Effect `Codec`.                                             |
+| `recursionLaws`        | `(label, schema) => void`                 | Registers generation laws for a recursive union, or nothing if there is no recursion cycle. |
+| `RuleOfSchemasOptions` | `{ constants?, runs?, testedElsewhere? }` | The options below.                                                                          |
 
-| Option      | Type                                        | Default | What it does                                                                                                                   |
-| ----------- | ------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `constants` | `ReadonlyArray<number \| bigint \| string>` | `[]`    | Constants of the codec's code. The laws also try the values beside them, and text and lists of those lengths.                  |
-| `runs`      | `number`                                    | —       | Adds this many random draws to each round-trip law. For the determinism laws of a one-way schema, it replaces the draw budget. |
+| Option            | Type                                        | Default | What it does                                                                                                                   |
+| ----------------- | ------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `constants`       | `ReadonlyArray<number \| bigint \| string>` | `[]`    | Constants of the codec's code. The laws also try the values beside them, and text and lists of those lengths.                  |
+| `runs`            | `number`                                    | —       | Adds this many random draws to each round-trip law. For the determinism laws of a one-way schema, it replaces the draw budget. |
+| `testedElsewhere` | `ReadonlyArray<Schema.Top>`                 | `[]`    | Schemas with laws of their own, which are not tested again inside this one.                                                    |
 
 Without `runs`, the determinism laws draw 100 inputs, or the budget your test runner provides.
 

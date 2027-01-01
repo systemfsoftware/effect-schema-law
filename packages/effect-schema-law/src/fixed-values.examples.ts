@@ -223,6 +223,47 @@ if (import.meta.vitest !== void 0) {
     yield* expect(yield* encodedInAChoice).toBeLessThan(8 * (yield* encodedAlone))
   })
 
+  const Price = wrongOnlyAt(40_009, S.Int)
+
+  const KeepsAMissingKeyAsEmptyText = S.String.pipe(
+    S.decodeTo(S.optionalKey(S.String), {
+      decode: SchemaGetter.passthrough(),
+      encode: SchemaGetter.withDefault(Effect.succeed('')),
+    }),
+  )
+
+  const DropsTheNote = S.Union([S.Struct({ price: Price }), S.Struct({ price: Price, note: S.String })])
+
+  const priceOptions = { constants: [40_009], testedElsewhere: [Price] }
+
+  const invoiceAlone = failuresOfRegisteredLaws(S.Struct({ price: Price }), { constants: [40_009] })
+  const invoiceBesidePrice = failuresOfRegisteredLaws(S.Struct({ price: Price }), priceOptions)
+  const priceByItself = failuresOfRegisteredLaws(Price, priceOptions)
+  const wrapperWithItsOwnFault = failuresOfRegisteredLaws(DropsTheNote, priceOptions)
+  const missingKey = failuresOfRegisteredLaws(S.Struct({ note: KeepsAMissingKeyAsEmptyText }), {
+    testedElsewhere: [KeepsAMissingKeyAsEmptyText],
+  })
+
+  it('Should_ReportAFaultInAPart_When_NothingElseTestsThePart', function*({ expect }) {
+    yield* expect(yield* invoiceAlone).not.toEqual([])
+  })
+
+  it('Should_LeaveAPartOut_When_ItIsTestedElsewhere', function*({ expect }) {
+    yield* expect(yield* invoiceBesidePrice).toEqual([])
+  })
+
+  it('Should_ReportAFaultInTheSchemaItself_When_ItIsListedAsTestedElsewhere', function*({ expect }) {
+    yield* expect(yield* priceByItself).not.toEqual([])
+  })
+
+  it('Should_ReportAFaultOfTheWrapper_When_ItsPartIsTestedElsewhere', function*({ expect }) {
+    yield* expect(yield* wrapperWithItsOwnFault).not.toEqual([])
+  })
+
+  it('Should_ReportAFaultOnAMissingKey_When_TheFieldIsTestedElsewhere', function*({ expect }) {
+    yield* expect(yield* missingKey).not.toEqual([])
+  })
+
   const TEST_LIMIT_MILLIS = 1
 
   const OutlastsTheTestLimit = codecVia(S.String, S.Literals(['a', 'b']), (letter) => {

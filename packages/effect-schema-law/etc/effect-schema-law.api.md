@@ -24,6 +24,8 @@ export interface RuleOfSchemasOptions {
     readonly constants?: ReadonlyArray<number | bigint | string> | undefined;
     // (undocumented)
     readonly runs?: number | undefined;
+    // (undocumented)
+    readonly testedElsewhere?: ReadonlyArray<Schema.Top> | undefined;
 }
 
 // (No @packageDocumentation comment for this package)
