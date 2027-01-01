@@ -19,6 +19,10 @@
   dir: packages/effect-schema-law
   intents:
     - laws-have-no-time-limit
+"@systemfsoftware/effect-schema-law@8.1.0":
+  dir: packages/effect-schema-law
+  intents:
+    - schemas-tested-once
 "@systemfsoftware/effect-schema-recursion-budget@3.0.0":
   dir: packages/effect-schema-recursion-budget
   intents:
@@ -35,6 +39,10 @@
   dir: packages/effect-schema-vite
   intents:
     - laws-try-fixed-values
+"@systemfsoftware/effect-schema-vite@6.1.0":
+  dir: packages/effect-schema-vite
+  intents:
+    - schemas-tested-once
 "@systemfsoftware/oxlint-plugin-effect-schema@7.0.0":
   dir: packages/oxlint-plugin-effect-schema
   intents:
